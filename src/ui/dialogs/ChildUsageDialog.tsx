@@ -2,6 +2,7 @@ import type { Plugin } from "@opencode/plugin/tui";
 import { useTerminalDimensions } from "@opentui/solid";
 import type { ScrollBoxRenderable } from "@opentui/core";
 import type { UsageState } from "../../services/controller.js";
+import { createHover } from "../components/click.js";
 import { UsageView } from "../components/UsageView.js";
 
 export function ChildUsageDialog(props: {
@@ -9,6 +10,7 @@ export function ChildUsageDialog(props: {
   state: () => UsageState;
 }) {
   const dimensions = useTerminalDimensions();
+  const hover = createHover();
   let scroll: ScrollBoxRenderable | undefined;
   props.context.keymap.layer(() => ({
     mode: "modal",
@@ -24,7 +26,7 @@ export function ChildUsageDialog(props: {
     <box paddingLeft={2} paddingRight={2} paddingBottom={1} gap={1}>
       <box flexDirection="row" justifyContent="space-between">
         <text fg={props.context.theme.text.base}><b>Token Usage</b></text>
-        <text fg={props.context.theme.text.muted} onMouseUp={() => props.context.ui.dialog.clear()}>esc</text>
+        <text fg={hover.hovered() ? props.context.theme.text.base : props.context.theme.text.muted} onMouseUp={() => props.context.ui.dialog.clear()} {...hover.handlers}>esc</text>
       </box>
       <scrollbox
         ref={(value: ScrollBoxRenderable) => { scroll = value; }}

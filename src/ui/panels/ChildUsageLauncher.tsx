@@ -3,6 +3,7 @@ import { useTerminalDimensions } from "@opentui/solid";
 import { createEffect, createMemo, createSignal, onCleanup } from "solid-js";
 import type { PerformanceMonitor } from "../../services/performance-monitor.js";
 import { fitUsageSummary, formatEstimatedCost, formatRunTime, formatTokens, formatTps } from "../presentation.js";
+import { createHover } from "../components/click.js";
 import { UsageController } from "../../services/controller.js";
 import type { UsageState } from "../../services/controller.js";
 import { createSource } from "../../services/source.js";
@@ -35,6 +36,7 @@ export function ChildUsageLauncher(props: {
   });
   onCleanup(() => { controller.dispose(); unregister(); });
   const dimensions = useTerminalDimensions();
+  const hover = createHover();
   const runtime = createMemo(() => formatRunTime(state().runtime, true));
   const summary = createMemo(() => {
     const current = state();
@@ -51,9 +53,9 @@ export function ChildUsageLauncher(props: {
 
   return (
     <box flexDirection="row" justifyContent="flex-end" paddingRight={2} flexShrink={0}>
-      <text fg={props.context.theme.text.muted} wrapMode="none" onMouseUp={event => {
+      <text fg={hover.hovered() ? props.context.theme.text.base : props.context.theme.text.muted} wrapMode="none" onMouseUp={event => {
         if (event.button === 0) props.open(state);
-      }}>{summary()}</text>
+      }} {...hover.handlers}>{summary()}</text>
     </box>
   );
 }

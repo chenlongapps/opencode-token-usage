@@ -1,6 +1,23 @@
 import type { MouseEvent } from "@opentui/core";
+import { createSignal } from "solid-js";
 
 type ClickEvent = Pick<MouseEvent, "button" | "x" | "y" | "stopPropagation">;
+
+/** Hover state for clickable text, matching the host's muted-to-base highlight. */
+export function createHover() {
+  const [hovered, setHovered] = createSignal(false);
+  return {
+    hovered,
+    handlers: {
+      onMouseOver() {
+        setHovered(true);
+      },
+      onMouseOut() {
+        setHovered(false);
+      },
+    },
+  };
+}
 
 /** Text mouse-up can be marked isDragging even for a plain click by OpenTUI selection. */
 export function createClickHandlers(open: () => void, hasSelection: () => boolean) {

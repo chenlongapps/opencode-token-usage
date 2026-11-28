@@ -4,6 +4,7 @@ import type { ScrollBoxRenderable } from "@opentui/core";
 import { createEffect, createMemo, createSignal, onCleanup, Show } from "solid-js";
 import type { PerformanceMonitor } from "../../services/performance-monitor.js";
 import { formatCompact, formatRunTime, formatStatus, formatTokens } from "../presentation.js";
+import { createHover } from "../components/click.js";
 import { UsageController } from "../../services/controller.js";
 import type { UsageState } from "../../services/controller.js";
 import { createSource } from "../../services/source.js";
@@ -46,6 +47,8 @@ export function UsageDialog(props: {
   }));
 
   const theme = () => props.context.theme.text;
+  const escHover = createHover();
+  const detailsHover = createHover();
   const context = createMemo(() => state().context);
   const runtime = createMemo(() => formatRunTime(state().runtime));
   const request = createMemo(() => state().details?.request);
@@ -75,7 +78,7 @@ export function UsageDialog(props: {
     <box paddingLeft={2} paddingRight={2} paddingBottom={1} gap={1}>
       <box flexDirection="row" justifyContent="space-between" gap={2}>
         <text fg={theme().base}><b>Token Usage</b></text>
-        <text fg={theme().muted} onMouseUp={() => props.context.ui.dialog.clear()}>esc</text>
+        <text fg={escHover.hovered() ? theme().base : theme().muted} onMouseUp={() => props.context.ui.dialog.clear()} {...escHover.handlers}>esc</text>
       </box>
       <Show when={identity()}>
         <text fg={theme().muted} wrapMode="word">{identity()}</text>
@@ -101,9 +104,9 @@ export function UsageDialog(props: {
       </Show>
       <box flexDirection="row">
         <text fg={theme().muted}>↑/↓ scroll · </text>
-        <text fg={theme().muted} onMouseUp={event => {
+        <text fg={detailsHover.hovered() ? theme().base : theme().muted} onMouseUp={event => {
           if (event.button === 0) toggleDetails();
-        }}>d details</text>
+        }} {...detailsHover.handlers}>d details</text>
         <text fg={theme().muted}> · esc close</text>
       </box>
     </box>

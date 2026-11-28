@@ -2,7 +2,7 @@ import type { Plugin } from "@opencode/plugin/tui";
 import { createMemo, For, Show } from "solid-js";
 import type { UsageState } from "../../services/controller.js";
 import { formatStatus, usageRows } from "../presentation.js";
-import { createClickHandlers } from "./click.js";
+import { createClickHandlers, createHover } from "./click.js";
 
 export function UsageView(props: {
   context: Plugin.Context;
@@ -14,6 +14,7 @@ export function UsageView(props: {
     () => props.openDetails?.(),
     () => !!props.context.renderer.getSelection()?.getSelectedText(),
   );
+  const titleHover = createHover();
   const rows = createMemo(() => usageRows(props.state().summary, props.state().context, props.state().performance, props.state().runtime));
   const performanceStart = createMemo(() => rows().findIndex(([label]) => label === "Run Time" || label === "TPS" || label === "TTFT"));
   const status = () => formatStatus(props.state().status);
@@ -21,7 +22,13 @@ export function UsageView(props: {
   return (
     <box flexDirection="column" marginTop={props.hideTitle ? 0 : 1} flexShrink={0}>
       <Show when={!props.hideTitle}>
-        <text fg={props.context.theme.text.base} {...titleClick}><b>Token Usage</b></text>
+        <box
+          flexShrink={0}
+          backgroundColor={titleHover.hovered() ? props.context.theme.background.action.primary.hovered : "transparent"}
+          {...titleHover.handlers}
+        >
+          <text fg={props.context.theme.text.base} {...titleClick}><b>Token Usage</b></text>
+        </box>
       </Show>
       <Show when={props.state().status !== "ready"}>
         <text fg={props.context.theme.text.muted}>{status()}</text>

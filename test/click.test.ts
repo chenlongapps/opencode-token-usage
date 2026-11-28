@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { createClickHandlers } from "../src/ui/components/click.js";
+import { createClickHandlers, createHover } from "../src/ui/components/click.js";
 
 function fixture() {
   let opens = 0, stops = 0, selected = false;
@@ -63,4 +63,13 @@ test("selected text suppresses activation without consuming the selection event"
   select();
   handlers.onMouseUp(event());
   assert.deepEqual(counts(), [0, 0]);
+});
+
+test("hover tracks entering and leaving", () => {
+  const hover = createHover();
+  assert.equal(hover.hovered(), false);
+  hover.handlers.onMouseOver();
+  assert.equal(hover.hovered(), true);
+  hover.handlers.onMouseOut();
+  assert.equal(hover.hovered(), false);
 });
