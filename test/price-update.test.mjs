@@ -6,7 +6,7 @@ import path from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 import { fromModelsDev, renderSnapshot } from "../scripts/pricing-source.ts";
-import { GENERATED_PRICE_SNAPSHOT } from "../src/prices.generated.ts";
+import { GENERATED_PRICE_SNAPSHOT } from "../src/core/pricing/prices.generated.ts";
 
 test("growing the LAB registry, repricing and adding tiers preserves pricing regressions", async t => {
   const root = await mkdtemp(path.join(tmpdir(), "token-usage-repriced-"));
@@ -48,7 +48,7 @@ test("growing the LAB registry, repricing and adding tiers preserves pricing reg
   assert.ok(added.every(entry => entry.lab === "google" && !entry.reference && entry.prices[0].input === 1));
   snapshot.entries = snapshot.entries.filter(entry => !(entry.lab === "google" && ids.includes(entry.id)));
   snapshot.entries.push(...added);
-  await writeFile(path.join(root, "src/prices.generated.ts"), renderSnapshot(snapshot));
+  await writeFile(path.join(root, "src/core/pricing/prices.generated.ts"), renderSnapshot(snapshot));
   // A nested test process must not inherit Node's internal child-runner protocol.
   const env = { ...process.env };
   delete env.NODE_TEST_CONTEXT;
@@ -97,7 +97,7 @@ test("the updater changes only the snapshot and is a no-op on a second identical
   const run = () => execFileSync(process.execPath, [
     "--import", path.join(project, "node_modules/tsx/dist/loader.mjs"), "--import", "./fetch.mjs", "./scripts/update-prices.ts",
   ], { cwd: root, env, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] });
-  const snapshot = path.join(root, "src/prices.generated.ts");
+  const snapshot = path.join(root, "src/core/pricing/prices.generated.ts");
   const pkg = await readFile(path.join(root, "package.json"), "utf8");
   assert.match(run(), /; updated .*prices\.generated\.ts/);
   const written = await readFile(snapshot, "utf8");

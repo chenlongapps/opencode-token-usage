@@ -27,12 +27,15 @@ npm run test:smoke
 
 | 路径 | 职责 |
 | --- | --- |
-| `src/usage.ts`、`src/pricing.ts` | 用量、上下文、定价和格式化 |
-| `src/performance.ts` | 历史 TPS／TTFT、实时测速及流生命周期 |
-| `src/runtime.ts`、`src/runtime-monitor.ts` | 当前会话耗时、服务端时间锚点和实时估算 |
-| `src/source.ts`、`src/controller.ts` | V2 API、分页去重、刷新和视图生命周期 |
-| `src/tui.tsx` | 侧边栏、子代理摘要及详情弹窗 |
-| `src/aliases.ts`、`src/price-identity.ts`、`src/overrides.ts` | LAB／Provider 关联、精确价格查询和人工例外 |
+| `src/core/usage.ts`、`src/core/types.ts` | 用量、上下文统计及共享类型 |
+| `src/core/performance.ts`、`src/core/runtime.ts` | 历史 TPS／TTFT、耗时与实时投影计算 |
+| `src/core/pricing/` | 价格快照、精确身份匹配、别名和人工例外 |
+| `src/services/source.ts`、`src/services/controller.ts` | V2 API、分页去重、刷新和视图生命周期 |
+| `src/services/performance-monitor.ts`、`src/services/runtime-monitor.ts` | 实时测速、流回收、服务端时间锚点和耗时估算 |
+| `src/services/context/` | 上下文捕获、RPC 通信和来源估算 |
+| `src/ui/components/`、`src/ui/panels/`、`src/ui/dialogs/` | 可复用组件、侧边栏／会话面板及详情弹窗 |
+| `src/ui/presentation.ts` | 展示数据转换和格式化 |
+| `src/index.ts`、`src/tui.tsx` | Server／TUI 插件入口及生命周期挂载 |
 
 ## 统计约定
 
@@ -48,8 +51,8 @@ npm run test:smoke
 
 - 按全树每条 assistant／compaction 消息实际模型及五类 token 估算。优先 OpenCode 的完整非零价格；有已核实付费对应关系的 Free SKU 可按完整参考价计入 `Est. Cost` 并标注，其他有效零价保留（明确端点例外除外）。价格不完整时整条消息回退，不混用费率。
 - 无法定价显示不可用，部分可定价标注 `partial`，明确免费显示 `$0.00`。估算不含网关加价、区域价、工具费和税费，不代表账单。
-- 用 models.dev LAB 目录验证 `canonical_model_id` 及精确身份；不按相似名称猜测。Free SKU 本身与付费 SKU 分开，参考估价只用已核实的精确关联；不同计费模式不混用标准价。精确别名与不同名的 LAB／Provider 关联放 `src/aliases.ts`。
-- 仅在快照生成时选价：原厂非零价 > OpenRouter > Vercel > Bedrock > LLM Gateway > 其他最低非零价 > 有效零价，再整条应用 `src/overrides.ts` 的已核实例外。每个标准模型或计费 SKU 只留一个来源，转售报价不是被转售模型的官方价。插件和构建不联网。
+- 用 models.dev LAB 目录验证 `canonical_model_id` 及精确身份；不按相似名称猜测。Free SKU 本身与付费 SKU 分开，参考估价只用已核实的精确关联；不同计费模式不混用标准价。精确别名与不同名的 LAB／Provider 关联放 `src/core/pricing/aliases.ts`。
+- 仅在快照生成时选价：原厂非零价 > OpenRouter > Vercel > Bedrock > LLM Gateway > 其他最低非零价 > 有效零价，再整条应用 `src/core/pricing/overrides.ts` 的已核实例外。每个标准模型或计费 SKU 只留一个来源，转售报价不是被转售模型的官方价。插件和构建不联网。
 - 每 4 小时的价格工作流在快照变化并验证后自动提交、升 patch，触发 `publish.yml` 通过 npm OIDC 发布；无变化不发布，结果以发布工作流和 registry 为准。本地可运行 `npm run prices:update` 并审阅差异。测试用固定夹具验证算法，不锁死 models.dev 动态费率。
 - 当前版本尚未在 npm 可见，且未打标签或有效标签属于手动发布时，价格任务须延期、写入摘要并跳过本轮更新，下次调度重查，不能接管手动发布。自动价格版本只重试已验证的原始价格专用标签；异常标签和 registry 故障须失败。
 

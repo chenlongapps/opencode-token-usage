@@ -4,9 +4,80 @@
 
 价格条目反映对应版本的内置快照，不代表当前费率或提供商账单。当前用法与统计口径见 [README.zh-CN.md](README.zh-CN.md)，历史检查及验证边界见[验证记录](docs/verification.md)。
 
-## [Unreleased]
+## [0.5.13] - 2026-11-28
+
+### 变更
+
+- 源码按职责分层：`src/core/`（用量与上下文统计、TPS／TTFT、耗时、价格快照）、`src/services/`（V2 API、控制器、实时监视器、上下文捕获）、`src/ui/`（组件、面板、弹窗与展示转换）；`src/tui.tsx` 只保留插件入口挂载。统计口径、界面布局与公开行为不变。
+- 构建脚本递归转换 `dist` 下全部 JSX 产物（含嵌套组件目录），不再只处理单个 `tui.jsx`；Babel 无输出时直接失败。包导出入口与打包内容不变。
+- 价格快照、发布与价格更新脚本、价格工作流、ESLint 忽略项及文档同步改用 `src/core/pricing/` 路径。
+
+## [0.5.12] - 2026-11-28
+
+- 同步 models.dev 原厂价格快照。
+
+## [0.5.11] - 2026-11-27
+
+- 同步 models.dev 原厂价格快照。
+
+## [0.5.10] - 2026-11-27
+
+- 同步 models.dev 原厂价格快照。
+
+## [0.5.9] - 2026-11-27
+
+- 同步 models.dev 原厂价格快照。
+
+## [0.5.8] - 2026-11-26
+
+- 同步 models.dev 原厂价格快照。
+
+## [0.5.7] - 2026-11-26
+
+### 修复
+
+- 历史 TPS 改用全树 `Σ(Output + Reasoning) ÷ Σ(采用的时长)`：有效的 `streamed − firstToken` 至少 100ms 时使用原生交付跨度；不足一个宿主增量合并周期或首 token 时间缺失／无效时，回退到有效且至少 100ms 的 `streamed − created` 整请求时长，任一已计样本回退则整项带 `~`。`completed` 可能包含工具结算，不作为回退。
+- 无法计时的 step 不贡献 TPS 的分子或分母；集中交付或仅在 done 中返回内容时，不再把整段输出算成数万 tok/s。
+- 冒烟夹具新增集中交付与 done-only 响应，覆盖原生页脚与插件历史 TPS 的降级行为。
+
+## [0.5.6] - 2026-11-26
+
+- 同步 models.dev 原厂价格快照。
+
+## [0.5.5] - 2026-11-25
+
+- 同步 models.dev 原厂价格快照。
+
+## [0.5.4] - 2026-11-25
+
+- 同步 models.dev 原厂价格快照。
+
+## [0.5.3] - 2026-11-24
+
+- 同步 models.dev 原厂价格快照。
+
+## [0.5.2] - 2026-11-24
+
+- 同步 models.dev 原厂价格快照。
+
+## [0.5.1] - 2026-11-23
+
+### 变更
 
 - 实时 TPS 保留 2 秒快速窗口，增加最长 30 秒的稀疏交付回退和自适应静默过期。不改变历史 TPS 或 TTFT；正估算值低于 `0.1` 时显示 `~<0.1 tok/s`。
+- 中英文 README 同步 TPS 行为说明，安装说明改用最新版本。
+
+## [0.4.28] - 2026-11-20
+
+- 同步 models.dev 原厂价格快照。
+
+## [0.4.27] - 2026-11-19
+
+- 同步 models.dev 原厂价格快照。
+
+## [0.4.26] - 2026-11-17
+
+- 同步 models.dev 原厂价格快照。
 
 ## [0.5.0] - 2026-11-23
 
@@ -342,7 +413,23 @@
 [0.2.0]: https://github.com/chenlongapps/opencode-token-usage/compare/1e3aec0...49f63fa
 [0.1.0]: https://github.com/chenlongapps/opencode-token-usage/tree/1e3aec0
 
+[0.5.13]: https://github.com/chenlongapps/opencode-token-usage/compare/v0.5.12...v0.5.13
+[0.5.12]: https://github.com/chenlongapps/opencode-token-usage/compare/v0.5.11...v0.5.12
+[0.5.11]: https://github.com/chenlongapps/opencode-token-usage/compare/v0.5.10...v0.5.11
+[0.5.10]: https://github.com/chenlongapps/opencode-token-usage/compare/v0.5.9...v0.5.10
+[0.5.9]: https://github.com/chenlongapps/opencode-token-usage/compare/v0.5.8...v0.5.9
+[0.5.8]: https://github.com/chenlongapps/opencode-token-usage/compare/v0.5.7...v0.5.8
+[0.5.7]: https://github.com/chenlongapps/opencode-token-usage/compare/v0.5.6...v0.5.7
+[0.5.6]: https://github.com/chenlongapps/opencode-token-usage/compare/v0.5.5...v0.5.6
+[0.5.5]: https://github.com/chenlongapps/opencode-token-usage/compare/v0.5.4...v0.5.5
+[0.5.4]: https://github.com/chenlongapps/opencode-token-usage/compare/v0.5.3...v0.5.4
+[0.5.3]: https://github.com/chenlongapps/opencode-token-usage/compare/v0.5.2...v0.5.3
+[0.5.2]: https://github.com/chenlongapps/opencode-token-usage/compare/v0.5.1...v0.5.2
+[0.5.1]: https://github.com/chenlongapps/opencode-token-usage/compare/v0.5.0...v0.5.1
 [0.5.0]: https://github.com/chenlongapps/opencode-token-usage/compare/v0.4.28...v0.5.0
+[0.4.28]: https://github.com/chenlongapps/opencode-token-usage/compare/v0.4.27...v0.4.28
+[0.4.27]: https://github.com/chenlongapps/opencode-token-usage/compare/v0.4.26...v0.4.27
+[0.4.26]: https://github.com/chenlongapps/opencode-token-usage/compare/v0.4.25...v0.4.26
 [0.4.25]: https://github.com/chenlongapps/opencode-token-usage/compare/v0.4.24...v0.4.25
 [0.4.24]: https://github.com/chenlongapps/opencode-token-usage/compare/v0.4.23...v0.4.24
 [0.4.23]: https://github.com/chenlongapps/opencode-token-usage/compare/v0.4.22...v0.4.23

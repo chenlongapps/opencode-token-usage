@@ -1,10 +1,12 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { UsageController } from "../src/controller.js";
-import type { UsageState } from "../src/controller.js";
-import { historicalPerformance, PerformanceMonitor } from "../src/performance.js";
-import { usageRows, summarize } from "../src/usage.js";
-import type { UsageMessage } from "../src/usage.js";
+import { UsageController } from "../src/services/controller.js";
+import type { UsageState } from "../src/services/controller.js";
+import { historicalPerformance } from "../src/core/performance.js";
+import { PerformanceMonitor } from "../src/services/performance-monitor.js";
+import { summarize } from "../src/core/usage.js";
+import { usageRows } from "../src/ui/presentation.js";
+import type { UsageMessage } from "../src/core/types.js";
 import { Events, FakeSource, until } from "./helpers.js";
 
 const greeting: UsageMessage = {

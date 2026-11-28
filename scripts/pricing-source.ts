@@ -1,9 +1,9 @@
-import { LAB_ALIASES, MODEL_ALIASES, PROVIDER_LABS } from "../src/aliases.js";
-import { PRICE_OVERRIDES, adjustCatalogPrice } from "../src/overrides.js";
-import type { PriceOverride } from "../src/overrides.js";
-import { defaultIdentity, priceKey, sdkModes } from "../src/price-identity.js";
-import type { PriceSnapshot, SnapshotPrice } from "../src/price-identity.js";
-import type { Price } from "../src/usage.js";
+import { LAB_ALIASES, MODEL_ALIASES, PROVIDER_LABS } from "../src/core/pricing/aliases.js";
+import { PRICE_OVERRIDES, adjustCatalogPrice } from "../src/core/pricing/overrides.js";
+import type { PriceOverride } from "../src/core/pricing/overrides.js";
+import { defaultIdentity, priceKey, sdkModes } from "../src/core/pricing/price-identity.js";
+import type { PriceSnapshot, SnapshotPrice } from "../src/core/pricing/price-identity.js";
+import type { Price } from "../src/core/types.js";
 
 // Provides both the v1 api.json provider rows and the models.json LAB registry.
 export const PRICE_SOURCE_URL = "https://models.dev/catalog.json";

@@ -106,27 +106,3 @@ export function parseContextSources(value: unknown): ContextSources | undefined 
   if (!sourceLabels.every(label => typeof input.tokens?.[label] === "number" && Number.isFinite(input.tokens[label]) && input.tokens[label] >= 0)) return undefined;
   return input as ContextSources;
 }
-
-export interface BreakdownRow {
-  label: string;
-  tokens: number;
-  percent: number;
-}
-
-/**
- * Presentation rows for the estimated sources, largest first. Compact mode merges the
- * two tool families into one `Tools` row and hides empty rows; detailed mode keeps the
- * six stored labels apart, including zeroes.
- */
-export function breakdownRows(sources: ContextSources, detailed: boolean): readonly BreakdownRow[] {
-  const t = sources.tokens;
-  const entries: readonly (readonly [string, number])[] = detailed
-    ? sourceLabels.map(label => [label, t[label]] as const)
-    : [["Messages", t.Messages], ["Tools", t["System Tools"] + t["MCP Tools"]],
-      ["System Prompt", t["System Prompt"]], ["Skills", t.Skills], ["Other", t.Other]] as const;
-  const sum = sourceLabels.reduce((total, label) => total + t[label], 0);
-  return entries
-    .filter(([, tokens]) => detailed || tokens > 0)
-    .map(([label, tokens]) => ({ label, tokens, percent: sum ? tokens / sum * 100 : 0 }))
-    .sort((a, b) => b.tokens - a.tokens || a.label.localeCompare(b.label));
-}

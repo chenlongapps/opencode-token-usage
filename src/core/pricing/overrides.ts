@@ -1,4 +1,4 @@
-import type { Price } from "./usage.js";
+import type { Price } from "../types.js";
 
 export interface PriceOverride {
   /** Provider selling this tariff; id is its exact SKU or the lab model ID. */

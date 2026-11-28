@@ -1,9 +1,9 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { RuntimeMonitor } from "../src/runtime-monitor.js";
-import type { RuntimeEvent } from "../src/runtime-monitor.js";
+import { RuntimeMonitor } from "../src/services/runtime-monitor.js";
+import type { RuntimeEvent } from "../src/services/runtime-monitor.js";
 import plugin from "../src/index.js";
-import { ContextSourceRpc } from "../src/context-rpc.js";
+import { ContextSourceRpc } from "../src/services/context/context-rpc.js";
 import type { Plugin } from "@opencode/plugin";
 import { Events, deferred } from "./helpers.js";
 

@@ -18,7 +18,7 @@ async function repo(t) {
   const root = await mkdtemp(path.join(tmpdir(), "token-usage-release-"));
   t.after(() => rm(root, { recursive: true, force: true }));
   const cwd = path.join(root, "repo"), remote = path.join(root, "remote.git");
-  await mkdir(path.join(cwd, "src"), { recursive: true });
+  await mkdir(path.join(cwd, "src/core/pricing"), { recursive: true });
   git(root, "init", "--bare", "--initial-branch=main", remote);
   git(cwd, "init", "--initial-branch=main");
   git(cwd, "config", "user.name", "Price release test");
@@ -32,14 +32,14 @@ async function repo(t) {
   await writeFile(path.join(cwd, "package-lock.json"), `${JSON.stringify({
     name: pkg.name, version: pkg.version, lockfileVersion: 3, packages: { "": { name: pkg.name, version: pkg.version } },
   }, null, 2)}\n`);
-  await writeFile(path.join(cwd, "src/prices.generated.ts"), "// prices before\n");
+  await writeFile(path.join(cwd, "src/core/pricing/prices.generated.ts"), "// prices before\n");
   git(cwd, "add", ".");
   git(cwd, "commit", "-m", "initial");
   git(cwd, "push", "origin", "main");
   return { root, cwd, remote };
 }
 
-const changePrices = cwd => writeFile(path.join(cwd, "src/prices.generated.ts"), "// prices after\n");
+const changePrices = cwd => writeFile(path.join(cwd, "src/core/pricing/prices.generated.ts"), "// prices after\n");
 
 function pollingClock() {
   const clock = { elapsed: 0, delays: [], messages: [] };

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { createClickHandlers } from "../src/click.js";
+import { createClickHandlers } from "../src/ui/components/click.js";
 
 function fixture() {
   let opens = 0, stops = 0, selected = false;

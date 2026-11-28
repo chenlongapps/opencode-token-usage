@@ -1,3 +1,9 @@
+# 0.5.13 源码分层与发布准备（2026-11-28）
+
+`src/` 按职责拆分为 `core/`（用量与上下文统计、TPS／TTFT、耗时、价格快照）、`services/`（V2 API 来源、控制器、实时监视器、上下文捕获）和 `ui/`（`components/`、`panels/`、`dialogs/` 与 `presentation.ts` 展示转换），`tui.tsx` 只保留插件入口及侧边栏／子代理挂载。`scripts/build.mjs` 改为递归转换 `dist` 下全部 `.jsx`（含 `dist/ui/**`），Babel 无输出时失败；价格快照、发布与价格更新脚本、价格工作流、ESLint 忽略项及文档路径同步为 `src/core/pricing/`。统计口径、行序、快捷键与弹窗布局未变，本次未修改价格快照、依赖版本或界面行为。
+
+环境：macOS、Node.js v22.23.2、npm 10.9.8。lint、类型检查、308 项自动化测试（零失败）、构建与 `git diff --check` 通过；构建产出 `dist/tui.js` 及 `dist/core/…`、`dist/services/…`、`dist/ui/…` 嵌套模块，`dist` 内无遗留 `.jsx`，`npm pack --dry-run` 仍包含 `dist/core/pricing/pricing.js`、类型声明与 `docs/pricing.md`。本次按发布计划未运行完整宿主冒烟，因此没有重新验证真实 OpenCode 中子代理视图与详情弹窗的运行时渲染；该结论沿用 0.5.7 及此前的宿主记录，不代表本次重构已通过完整集成检查。
+
 # 历史 TPS 的集中交付降级（2026-11-26）
 
 在 OpenCode 2.4.2 的隔离实例中，用本地 Responses SSE 复现两种只交付一个内容批次的场景：连续输出 delta 被合并，以及 `response.output_text.done` 单独交付完整文本。修复前两者均上报 115 Output、0 Reasoning，`streamed − firstToken` 均为 33ms，原生页脚和插件都显示 `3484.8 tok/s`。用户提供的 `4107.1 tok/s` 与 `115 ÷ 0.028` 一致；未获取该次请求的原始 SSE，无法断定是哪一层集中交付。
@@ -93,7 +99,7 @@ Node 22 干净 `npm ci`、类型检查、269 项自动化测试（零失败／�
 
 排查 OpenCode 2.3.0 的原生页脚与截图对应消息，确认宿主以 `time.firstToken − time.created` 计算 TTFT，并在文本／推理／工具输入开始处发布持久化 `session.step.first-token`。首个文本 delta 经过宿主 100ms 缓冲后才发布，旧插件用 delta 作为首 token 时点，因而稍晚。截图数据的原生 TTFT 为 1,926ms；输出 69 tokens，首 token 后的生成时长为 689ms，完整请求时长为 2,615ms，分别对应原生 `1.9s / 100.1 tok/s` 与旧插件 `2.0s / 26.4 tok/s`。本次没有保存截图当时的 ephemeral delta，不能据显示值断言它的精确毫秒值。
 
-`src/performance.ts` 现在优先读取历史 `time.firstToken` 并监听原生首 token 事件，原生历史不会被缓冲 delta 覆盖。旧宿主仍回退到首个非空 delta 或可测 reasoning／tool 历史时间。历史 TPS 使用 `streamed − (firstToken ?? created)`，排除有效原生首 token 前等待；无效原生时间回退，零生成时长不伪造 TPS。重试复用消息 ID 时重置观察，以开始时间隔离旧尝试；迟到原生事件不延长完成保留期。全树平均范围、实时 TPS 的字节窗口／门槛／平滑及耗时逻辑保持原约定。
+`src/core/performance.ts` 现在优先读取历史 `time.firstToken` 并监听原生首 token 事件，原生历史不会被缓冲 delta 覆盖。旧宿主仍回退到首个非空 delta 或可测 reasoning／tool 历史时间。历史 TPS 使用 `streamed − (firstToken ?? created)`，排除有效原生首 token 前等待；无效原生时间回退，零生成时长不伪造 TPS。重试复用消息 ID 时重置观察，以开始时间隔离旧尝试；迟到原生事件不延长完成保留期。全树平均范围、实时 TPS 的字节窗口／门槛／平滑及耗时逻辑保持原约定。
 
 环境：macOS、Node.js v22.23.2、npm 10.9.8，插件包 0.4.23、SDK 2.0.24。类型检查、269 项自动化测试、构建、冒烟脚本语法检查和 `git diff --check` 通过。新增 12 项用例覆盖截图固定时间数据、原生／delta／历史优先级与乱序到达、完成保留期、重新打开、重试复用 ID、无效时间、零生成时长、全树加权和控制器仅内存更新。
 
@@ -107,7 +113,7 @@ Node 22 干净 `npm ci`、类型检查、269 项自动化测试（零失败／�
 
 ## 2026-10-21 · 实时 TPS 显示门槛（未发布）
 
-`src/performance.ts` 的实时估算仅在三项条件同时满足时开始计算和显示：单条 assistant 响应累计可观察增量至少 20 个估算 Token（UTF-8 字节数 / 4，即至少 80 字节）、当前约 2 秒窗口中至少 3 个按 100ms 合并的独立批次、有效观察跨度至少 500ms。首批内容计入累计门槛，但仍只作测速基线，不进入速度分子；不跨响应或子代理合并门槛。原有时间加权平滑、历史 TPS、TTFT 和 2000ms 静默过期规则不变。
+`src/core/performance.ts` 的实时估算仅在三项条件同时满足时开始计算和显示：单条 assistant 响应累计可观察增量至少 20 个估算 Token（UTF-8 字节数 / 4，即至少 80 字节）、当前约 2 秒窗口中至少 3 个按 100ms 合并的独立批次、有效观察跨度至少 500ms。首批内容计入累计门槛，但仍只作测速基线，不进入速度分子；不跨响应或子代理合并门槛。原有时间加权平滑、历史 TPS、TTFT 和 2000ms 静默过期规则不变。
 
 窗口淘汰、静默过期和重连不清空同一响应的累计字节数，但恢复输出仍需重新满足当前窗口的批次和跨度条件。未就绪时保留历史 TPS，无历史则隐藏；增量和过期处理不新增历史读取或 API 调用。中英文 README 与产品约定已同步。
 
@@ -131,9 +137,9 @@ Node 22 干净 `npm ci`、类型检查、269 项自动化测试（零失败／�
 
 无 idle 消息并不一定是旧历史：新会话的第一轮在执行结束前也没有该标记。此前每次 synthetic／steer 输入都被当成 legacy 轮次边界，工具延续时丢失首轮之前已经过去的时间；重新读取历史或重建视图可以重新暴露该少算。匿名固定夹具复现原先 `~1m 56s` 与正确 `~18m 57s` 的差异，不依赖屏幕操作。
 
-`src/runtime.ts` 接收既有会话读取的原生时间元数据：有效 `time.created` 且尚未设置 `time.idle` 时，首轮使用首个 user／synthetic 输入，即使尚未产生第一条 idle 消息。工具、retry 与 steer 保持同轮，完成页脚替换重叠时长；首次 idle 前后的 native 小计一致。已有原生 idle 时间（包括零）或元数据未知的无标记旧历史仍使用最近输入。会话创建时间只用于区分边界语义，不代替缺失的输入时间、不会按会话年龄计时。`src/source.ts` 保留原有 `session.get()` 返回的时间字段，控制器复用它，没有新增请求、周期读取或持久化。
+`src/core/runtime.ts` 接收既有会话读取的原生时间元数据：有效 `time.created` 且尚未设置 `time.idle` 时，首轮使用首个 user／synthetic 输入，即使尚未产生第一条 idle 消息。工具、retry 与 steer 保持同轮，完成页脚替换重叠时长；首次 idle 前后的 native 小计一致。已有原生 idle 时间（包括零）或元数据未知的无标记旧历史仍使用最近输入。会话创建时间只用于区分边界语义，不代替缺失的输入时间、不会按会话年龄计时。`src/services/source.ts` 保留原有 `session.get()` 返回的时间字段，控制器复用它，没有新增请求、周期读取或持久化。
 
-另修复 `src/controller.ts` 的重连窗口：历史读取可以早于可选 clock RPC 返回，不能把同一仍保留的开放轮次的可信 `~` 值替换成原生零小计。只有起点一致、此前 assistant 仍在历史中且不含当前轮的历史小计未变时保留冻结显示；等待可信锚点期间停止 ticker。完成／中断、回退删除及替换历史仍使用新历史的权威数值，允许合法向下校正，不使用最大值锁掩盖差异。
+另修复 `src/services/controller.ts` 的重连窗口：历史读取可以早于可选 clock RPC 返回，不能把同一仍保留的开放轮次的可信 `~` 值替换成原生零小计。只有起点一致、此前 assistant 仍在历史中且不含当前轮的历史小计未变时保留冻结显示；等待可信锚点期间停止 ticker。完成／中断、回退删除及替换历史仍使用新历史的权威数值，允许合法向下校正，不使用最大值锁掩盖差异。
 
 已核对 V2 插件／CLI／Client／API 文档、SDK 2.0.24 的 `SessionInfo.time`，以及版本固定的宿主 [`2.0.9 projector`](https://github.com/anomalyco/opencode/blob/v2.0.9/packages/core/src/session/projector.ts)、[`2.0.28 projector`](https://github.com/anomalyco/opencode/blob/v2.0.28/packages/core/src/session/projector.ts) 与 [`2.0.28 info`](https://github.com/anomalyco/opencode/blob/v2.0.28/packages/core/src/session/info.ts)：新建／分叉不继承 `time_idle`，原生执行结束记录它；未设置时 API 不输出 `time.idle`。2.0.28 的 `turnDuration`／`inputIndex`、分叉副本 ID、完成 compaction 与升序历史语义已复核；首轮的元数据修正避免其首次 idle 前临时误用 legacy 回退。
 
@@ -219,7 +225,7 @@ Node 22 干净 `npm ci`、类型检查、269 项自动化测试（零失败／�
 
 ## 2026-10-10 · 实时 TPS 突发增量保护（未发布）
 
-`src/performance.ts` 合并 100ms 内的可观察增量，以每个近期窗口的首批增量作为计数基线，不把基线字节计入其时间戳之后的输出；有效跨度至少为 500ms，窗口仍为约 2 秒。EWMA 按经过时间计算权重，最多每 100ms 推进一次，与 delta 条数和视图读取次数解耦。超过窗口的服务端事件间隔或本地静默会重建基线并清除旧平滑值，不使用模型专属倍率、TPS 硬上限或隐藏 reasoning 猜测。
+`src/core/performance.ts` 合并 100ms 内的可观察增量，以每个近期窗口的首批增量作为计数基线，不把基线字节计入其时间戳之后的输出；有效跨度至少为 500ms，窗口仍为约 2 秒。EWMA 按经过时间计算权重，最多每 100ms 推进一次，与 delta 条数和视图读取次数解耦。超过窗口的服务端事件间隔或本地静默会重建基线并清除旧平滑值，不使用模型专属倍率、TPS 硬上限或隐藏 reasoning 猜测。
 
 共享性能监视器的超时任务同时负责近期窗口与已有 TTFT 保留期清理：连续 2 秒没有新 delta 后，使实时估算过期并通知视图，回退到已准备的历史 TPS，没有历史值则隐藏该行。静默年龄只使用本地单调时钟，不拿客户端 epoch 减服务端时间；超时和增量均不读取历史或调用 API，也不改变原生 Run Time。TTFT 仍取 step 开始到首个原始增量，完成后的全树 assistant `Σ(Output + Reasoning) ÷ Σ(time.streamed − time.created)` 口径不变。读取失败、切换会话、多视图共享和子代理范围沿用现有控制器。
 
@@ -245,7 +251,7 @@ Node 22 干净 `npm ci`、类型检查、269 项自动化测试（零失败／�
 
 侧边栏 `Token Usage` 标题的左键单击复用 `/usage` 的 `UsageDialog` 与统一打开函数，默认紧凑模式，保留 `d` 切换、居中 large 弹窗、滚动及 Escape／esc 关闭。按标题所属的被查看会话打开，不改变统计口径或子代理摘要入口；仅弹窗挂载期间保留原有独立详情控制器，关闭沿用现有取消读取、订阅与 ticker 清理。
 
-新增 `src/click.ts`：匹配左键按下／同一位置松开，拖动取消，选中文字不触发；只有有效点击才阻止鼠标事件冒泡。OpenTUI 的文本普通点击也可能带 `isDragging: true`，因此不把该标记直接当作实际拖动。其他统计行未绑定打开事件，保留文字选择。
+新增 `src/ui/components/click.ts`：匹配左键按下／同一位置松开，拖动取消，选中文字不触发；只有有效点击才阻止鼠标事件冒泡。OpenTUI 的文本普通点击也可能带 `isDragging: true`，因此不把该标记直接当作实际拖动。其他统计行未绑定打开事件，保留文字选择。
 
 环境：macOS、Node.js v22.23.2、npm 10.9.8，插件包 0.4.8、SDK 2.0.24、OpenTUI 0.5.14，真实宿主 OpenCode 2.0.26；已复核 V2 插件／CLI 文档及已安装 OpenTUI 的鼠标选择语义。
 
@@ -265,9 +271,9 @@ Node 22 干净 `npm ci`、类型检查、269 项自动化测试（零失败／�
 
 ## 2026-10-10 · 当前已耗时实时估算（未发布）
 
-运行中 `Run Time`／`Time` 用 `~` 显示截至当前的累计耗时估算，首轮非零估算也可见，不预测最终或剩余时间。`src/runtime.ts` 从同一次完整历史扫描准备当前轮起点及已计入的重叠时长；显示值用当前轮估算替换同轮已有时长，`milliseconds` 仍只保存原生已完成累计。工具、重试及前台等待继续计时；terminal 回答／执行结束先冻结显示，刷新后以原生完成时间结算并移除 `~`，允许向下校正。读取失败保留冻结的估算及未更新标记，未知历史时间仍显示不可用。
+运行中 `Run Time`／`Time` 用 `~` 显示截至当前的累计耗时估算，首轮非零估算也可见，不预测最终或剩余时间。`src/core/runtime.ts` 从同一次完整历史扫描准备当前轮起点及已计入的重叠时长；显示值用当前轮估算替换同轮已有时长，`milliseconds` 仍只保存原生已完成累计。工具、重试及前台等待继续计时；terminal 回答／执行结束先冻结显示，刷新后以原生完成时间结算并移除 `~`，允许向下校正。读取失败保留冻结的估算及未更新标记，未知历史时间仍显示不可用。
 
-新增 `src/runtime-monitor.ts`，以服务端时间锚点和本地单调时钟推进共享的 500ms ticker；时钟 tick 不扫描历史、不读取 API。启动／重连通过现有 `opencode-token-usage.context` RPC 的只读 `clock` 方法取得时间，不保存数据、不读 MCP、不进入模型调用链路；RPC 不可用或慢响应时，可用带时间戳的实时事件建立锚点，不阻塞实测统计。无可信锚点时保留原生累计值，不用客户端 epoch 时间猜测远程时间。各入口使用同一监视器，关闭最后一个估算视图后取消 ticker；会话切换隔离旧结果，空闲父会话不继承子代理的活动。
+新增 `src/services/runtime-monitor.ts`，以服务端时间锚点和本地单调时钟推进共享的 500ms ticker；时钟 tick 不扫描历史、不读取 API。启动／重连通过现有 `opencode-token-usage.context` RPC 的只读 `clock` 方法取得时间，不保存数据、不读 MCP、不进入模型调用链路；RPC 不可用或慢响应时，可用带时间戳的实时事件建立锚点，不阻塞实测统计。无可信锚点时保留原生累计值，不用客户端 epoch 时间猜测远程时间。各入口使用同一监视器，关闭最后一个估算视图后取消 ticker；会话切换隔离旧结果，空闲父会话不继承子代理的活动。
 
 环境：macOS、Node.js v22.23.2、npm 10.9.8，插件包仍为 0.4.8、SDK 2.0.24、OpenTUI 0.5.14，真实宿主 OpenCode 2.0.26。已复核 V2 插件／CLI／RPC 文档及已安装 SDK；实际 2.0.26 的 synthetic `server.connected` 握手缺少 `created`。首轮集成因此暴露了新开安静子代理视图没有锚点的问题，已用可选只读 RPC 修复，并加入实际握手形状的回归夹具。
 
@@ -319,7 +325,7 @@ Node 22 的既有 OpenTUI 引擎警告保留。本次未升级版本、提交、
 
 环境：macOS、Node.js v22.23.2、npm 10.9.8，插件包仍为 0.4.7、SDK 2.0.24、OpenTUI 0.5.14，真实宿主为 PATH 中的 OpenCode 2.0.26。本次未升级插件或 SDK 版本、未修改价格快照，未提交、推送或发布。
 
-新增 `src/runtime.ts`，复用 `message.list(order: "asc")` 的完整保留历史。口径核对版本固定的宿主源码 [`turnDuration` / `legacyTurns` / `inputIndex`](https://github.com/anomalyco/opencode/blob/v2.0.26/packages/tui/src/routes/session/rows.ts)：assistant 完成时间减去上一条 idle 之后首个 user／synthetic 输入的创建时间；无 idle 的旧历史取最近输入，无输入时取 assistant 创建时间，负差值按原生算法截为零。每个轮次只保留最终已完成回答的时长，工具调用等中间 step 不重复计入；未完成的 steer 保留同轮上一条已完成回答的值，后续完成时替换而不是叠加。先累加毫秒，再格式化为毫秒／一位小数秒／分时单位。
+新增 `src/core/runtime.ts`，复用 `message.list(order: "asc")` 的完整保留历史。口径核对版本固定的宿主源码 [`turnDuration` / `legacyTurns` / `inputIndex`](https://github.com/anomalyco/opencode/blob/v2.0.26/packages/tui/src/routes/session/rows.ts)：assistant 完成时间减去上一条 idle 之后首个 user／synthetic 输入的创建时间；无 idle 的旧历史取最近输入，无输入时取 assistant 创建时间，负差值按原生算法截为零。每个轮次只保留最终已完成回答的时长，工具调用等中间 step 不重复计入；未完成的 steer 保留同轮上一条已完成回答的值，后续完成时替换而不是叠加。先累加毫秒，再格式化为毫秒／一位小数秒／分时单位。
 
 累计范围仅为当前查看会话，不额外加入子会话耗时；主会话等待子代理的跨度自然包含在主轮次内。轮次之间的空闲不增长，生成中的回答不做实时计时估算。失败／中断回答有原生完成时间戳时累计；历史完成时间缺失或无效时显示 `—`，不冒充完整的零值或小计。普通读取失败保留上次快照并标注未更新。分叉继承副本不继承累计值；压缩保留历史轮次，暂存回退不扣除，但已提交回退删除消息后相应耗时也移除。
 
@@ -329,7 +335,7 @@ Node 22 的既有 OpenTUI 引擎警告保留。本次未升级版本、提交、
 | --- | --- |
 | `npm run typecheck` | 通过 |
 | `npm test` | 160 项通过，新增 23 项时间算法、5 项控制器与 3 项格式／行序／窄终端回归测试 |
-| `npm run build` | 通过，产物包含 `dist/runtime.js` 与类型声明 |
+| `npm run build` | 通过，产物包含 `dist/core/runtime.js` 与类型声明 |
 | `npm run test:smoke` | 完整通过，真实打包／隔离安装 + OpenCode 2.0.26 + 本地模拟提供商 |
 
 自动化测试覆盖多轮空闲、重叠页脚去重、首个／最近输入、synthetic／steer、没有输入时的回退、无用量消息、时间缺失及无效日期、失败／中断、压缩、分叉副本及开放轮次边界、累计值重建、会话切换迟到结果隔离、子代理刷新范围、刷新失败保留快照与暂存／已提交回退。时间计算没有额外请求或每秒读取，沿用原有分页与消息快照。
@@ -606,7 +612,7 @@ v0.3.0 成本测试覆盖：assistant 与 compaction 按消息实际 `model` 和
 
 ### 真实 OpenCode 集成
 
-隔离 smoke 测试确认打包插件可加载；空会话隐藏无数据行并显示 `Steps 0`；在独立会话已经开始慢速流后，同一 TUI 切换过去会立即显示 `TPS ~…` 与 TTFT，完成后变为无 `~` 的精确 TPS；既有 token、上下文刷新、真实子代理全树累计、会话局部上下文及模型切换验证均继续通过。Steps 在真实集成中断言为：首条 assistant 完成后 `Steps 1` 且行序位于 Context 与 Input 之间；真实子代理场景下根视图与子代理视图均为 `Steps 4`（父 3 条 + 子 1 条），而被查看会话自身仍为 1。按 OpenCode 夹具价格计算，首条调用为 `$0.00126`，四条父/子代理调用累计 `$0.00504`；根会话切换到另一价格模型后，历史消息仍按自身模型保持 `$0.00504`，Context 则从 128,000 上限同步切换到 32,000。另一个模型在 OpenCode 目录中明确为 `cost: []`，其 `gpt-5.6-luna` 调用由打包产物内置官方价格计算为 `$0.000149`，TUI 显示 `Est. Cost <$0.01`；安装包同时断言包含 `dist/pricing.js`、类型声明与 `docs/pricing.md`。本次 smoke 使用官方 `@opencode/cli-darwin-arm64@2.0.11` 的隔离二进制（安装于 `/private/var/folders/rw/bmx6c8hd737brl55m0_ff_b80000gn/T/opencode/isolated-cli-2011`，机器默认宿主仍为 2.0.14，未放宽版本断言），测试产物保存在 `/var/folders/rw/bmx6c8hd737brl55m0_ff_b80000gn/T/token-usage-smoke-Zq62zn`。
+隔离 smoke 测试确认打包插件可加载；空会话隐藏无数据行并显示 `Steps 0`；在独立会话已经开始慢速流后，同一 TUI 切换过去会立即显示 `TPS ~…` 与 TTFT，完成后变为无 `~` 的精确 TPS；既有 token、上下文刷新、真实子代理全树累计、会话局部上下文及模型切换验证均继续通过。Steps 在真实集成中断言为：首条 assistant 完成后 `Steps 1` 且行序位于 Context 与 Input 之间；真实子代理场景下根视图与子代理视图均为 `Steps 4`（父 3 条 + 子 1 条），而被查看会话自身仍为 1。按 OpenCode 夹具价格计算，首条调用为 `$0.00126`，四条父/子代理调用累计 `$0.00504`；根会话切换到另一价格模型后，历史消息仍按自身模型保持 `$0.00504`，Context 则从 128,000 上限同步切换到 32,000。另一个模型在 OpenCode 目录中明确为 `cost: []`，其 `gpt-5.6-luna` 调用由打包产物内置官方价格计算为 `$0.000149`，TUI 显示 `Est. Cost <$0.01`；安装包同时断言包含 `dist/core/pricing/pricing.js`、类型声明与 `docs/pricing.md`。本次 smoke 使用官方 `@opencode/cli-darwin-arm64@2.0.11` 的隔离二进制（安装于 `/private/var/folders/rw/bmx6c8hd737brl55m0_ff_b80000gn/T/opencode/isolated-cli-2011`，机器默认宿主仍为 2.0.14，未放宽版本断言），测试产物保存在 `/var/folders/rw/bmx6c8hd737brl55m0_ff_b80000gn/T/token-usage-smoke-Zq62zn`。
 
 ### 验证边界
 
@@ -622,7 +628,7 @@ v0.3.0 成本测试覆盖：assistant 与 compaction 按消息实际 `model` 和
 | --- | --- |
 | `npm run typecheck` | 通过 |
 | `npm test` | 29 项通过 |
-| `npm run build` | 通过，输出 ESM 与类型声明，包括 `dist/performance.js` |
+| `npm run build` | 通过，输出 ESM 与类型声明，包括 `dist/core/performance.js` |
 | `npm pack --dry-run` | 通过，`@chenlongapps/opencode-token-usage@0.2.1` 包含 19 个文件，压缩后约 20 KB |
 | `npm publish --dry-run` | 通过，完整执行 `prepublishOnly`、`prepack` 并确认 public access；未写入 registry |
 | `npm run test:smoke` | 通过，使用实际 `chenlongapps-opencode-token-usage-0.2.1.tgz` 安装产物 |
@@ -639,7 +645,7 @@ npm 发布前检查确认无作用域名称 `opencode-token-usage` 已由其他�
 - 第一段文本到达时，面板显示 `TPS ~2.4 tok/s` 与 `TTFT 0.4s`；`~` 明确表示按 UTF-8 字节估算的活动流速度。
 - assistant 完成并刷新快照后，TPS 自动变为无 `~` 的 `62.9 tok/s`。打包产物的 `historicalPerformance` 返回 62.893… tok/s，且同屏 OpenCode 自带消息状态也显示 62.9 tok/s。
 - 行顺序为 Context、五类 token、Cache Rate、Total、Est. Cost、空行、TPS、TTFT；Est. Cost 隐藏时仍在最后一条用量行后空一行。原有上下文、真实子代理全树累计与模型切换测试继续通过。
-- 安装包包含 `dist/performance.js` 及其类型声明；结果文件记录宿主版本 2.0.11、Total 5,080 和性能值。
+- 安装包包含 `dist/core/performance.js` 及其类型声明；结果文件记录宿主版本 2.0.11、Total 5,080 和性能值。
 - scoped 包安装在 `node_modules/@chenlongapps/opencode-token-usage` 后，根入口、TUI 入口和所有运行时断言均通过。
 
 ### 口径与验证边界
@@ -727,6 +733,6 @@ Python 3 为真实 TUI 提供 160 × 54 的伪终端，终端输出经 xterm 解
 
 ## 2026-09-25 · 原厂价格半自动更新
 
-`npm run prices:update` 从 models.dev API 提取经审核的原厂 Provider 自家文本型号，生成离线 `src/prices.generated.ts`：本次为 283 条生成价格，叠加已核实例外后为 296 条。脚本重跑时确认生成内容不变（新增、删除、变化均为 0）。例外与原厂过滤在 `src/overrides.ts`，精确别名在 `src/aliases.ts`；网关/地域/订阅报价不作为数据源。
+`npm run prices:update` 从 models.dev API 提取经审核的原厂 Provider 自家文本型号，生成离线 `src/core/pricing/prices.generated.ts`：本次为 283 条生成价格，叠加已核实例外后为 296 条。脚本重跑时确认生成内容不变（新增、删除、变化均为 0）。例外与原厂过滤在 `src/core/pricing/overrides.ts`，精确别名在 `src/core/pricing/aliases.ts`；网关/地域/订阅报价不作为数据源。
 
 已通过 `npm run typecheck`、55 项 `npm test` 和 `npm run build`。使用临时安装的 OpenCode v2.0.11 运行 `npm run test:smoke`，打包安装后的插件通过侧边栏、`/usage`、真实子代理、模型切换、无 OpenCode 价格时的内置回退等检查；打包产物包含生成快照、别名和例外模块。当前机器默认 OpenCode v2.0.16 未参与本次集成验证。

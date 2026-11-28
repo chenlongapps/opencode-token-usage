@@ -1,12 +1,12 @@
 # 内置官方价与参考价
 
-插件优先使用 OpenCode 当前解析的费率。需要回退时，离线快照 [`src/prices.generated.ts`](../src/prices.generated.ts) 对每个标准模型或独立计费 SKU **只保存一个来源**；该来源可以包含多个上下文档位。报价候选只存在于生成脚本内存中。快照中的 `lab` / `id` 是模型身份，`sourceProvider` 是报价方（与 `lab` 同名时省略），`reference: true` 表示参考价。`bindings` 和 `freeReferences` 只存精确 SKU 映射，不存报价。金额均为美元 / 100 万 token。
+插件优先使用 OpenCode 当前解析的费率。需要回退时，离线快照 [`src/core/pricing/prices.generated.ts`](../src/core/pricing/prices.generated.ts) 对每个标准模型或独立计费 SKU **只保存一个来源**；该来源可以包含多个上下文档位。报价候选只存在于生成脚本内存中。快照中的 `lab` / `id` 是模型身份，`sourceProvider` 是报价方（与 `lab` 同名时省略），`reference: true` 表示参考价。`bindings` 和 `freeReferences` 只存精确 SKU 映射，不存报价。金额均为美元 / 100 万 token。
 
 ## 模型身份与选价
 
 [models.dev `catalog.json`](https://models.dev/catalog.json) 在同一份响应中返回 Provider 报价和独立的 LAB 型号目录。Provider 模型的 `canonical_model_id` 来源于上游 `base_model`，格式是 `LAB/模型 ID`。生成器用 LAB 目录校验它；缺失时仅接受目录中可验证的精确限定 ID，或精确的 `LAB/本地 ID`。第三方裸 ID 无法凭同名或模型系列取得报价资格。身份冲突或未登记的条目不参与报价。已知的 Free、Fast、Pro 等计费 SKU 与标准费率分开，上游发布的不同版本也不合并。
 
-Provider ID 与 LAB 相同即视为该 LAB 的原厂 API；名称不同的可核验关系记录在 [`src/aliases.ts`](../src/aliases.ts)，例如 `tencent-tokenhub` → `tencent`、`zai` → `zhipuai`、`amazon-bedrock` → `amazon`。关联只对模型自己的 LAB 生效：Bedrock 转售的 Claude、阿里云转售的 Kimi 均不是官方价。原厂有多个有效非零报价时，优先常用直连 API，再考虑同厂商的其他云／区域 API。普通新模型无需维护系列白名单。
+Provider ID 与 LAB 相同即视为该 LAB 的原厂 API；名称不同的可核验关系记录在 [`src/core/pricing/aliases.ts`](../src/core/pricing/aliases.ts)，例如 `tencent-tokenhub` → `tencent`、`zai` → `zhipuai`、`amazon-bedrock` → `amazon`。关联只对模型自己的 LAB 生效：Bedrock 转售的 Claude、阿里云转售的 Kimi 均不是官方价。原厂有多个有效非零报价时，优先常用直连 API，再考虑同厂商的其他云／区域 API。普通新模型无需维护系列白名单。
 
 1. 选有效的**原厂非零价**。缺失 Cache Read / Write 不会使有效的原厂基础报价让位给第三方。
 2. 否则依次选有有效非零价的 **OpenRouter**（`openrouter`）、**Vercel AI Gateway**（`vercel`）、**Amazon Bedrock**（`amazon-bedrock`）、**LLM Gateway**（`llmgateway-providers` 为指定上游路由，`llmgateway` 为同一网关的自动路由）。低优先级供应商即使更便宜，也不能覆盖已选报价。同一优先级有多条非零报价时，优先更直接的精确型号路由，再按字段覆盖度、Provider ID 和 SKU 排序。
@@ -24,7 +24,7 @@ Provider ID 与 LAB 相同即视为该 LAB 的原厂 API；名称不同的可核
 
 ## 例外与更新
 
-[`PRICE_OVERRIDES`](../src/overrides.ts) 保留出处和原因，例如 DeepSeek 的可核实峰值价、Kimi K3 的五分钟缓存写入费率、OpenAI Fast 的长上下文档位，以及腾讯 Hy3 的按量价格。人工条目也不能用假定费率填补未知档位。另有少量已知字段修正：xAI 在 200K 起涨价，换算为 199,999 的严格大于阈值；Z.ai 按时间收费的缓存存储不解释为免费写入；阿里云隐式和显式写入价格不同，不能用聚合写入计数选择其一。
+[`PRICE_OVERRIDES`](../src/core/pricing/overrides.ts) 保留出处和原因，例如 DeepSeek 的可核实峰值价、Kimi K3 的五分钟缓存写入费率、OpenAI Fast 的长上下文档位，以及腾讯 Hy3 的按量价格。人工条目也不能用假定费率填补未知档位。另有少量已知字段修正：xAI 在 200K 起涨价，换算为 199,999 的严格大于阈值；Z.ai 按时间收费的缓存存储不解释为免费写入；阿里云隐式和显式写入价格不同，不能用聚合写入计数选择其一。
 
 本地手动更新：
 

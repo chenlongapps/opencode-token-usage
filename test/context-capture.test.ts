@@ -3,8 +3,8 @@ import { test } from "node:test";
 import type { Plugin } from "@opencode/plugin";
 import type { SessionContext } from "@opencode/plugin/promise/session";
 import plugin from "../src/index.js";
-import { ContextCapture } from "../src/context-capture.js";
-import { estimateContextSources } from "../src/context-sources.js";
+import { ContextCapture } from "../src/services/context/context-capture.js";
+import { estimateContextSources } from "../src/services/context/context-sources.js";
 import { deferred, until } from "./helpers.js";
 
 const request = (sessionID = "root", text = "hello") => ({

@@ -51,11 +51,13 @@ assert.ok(files.every(file => !file.startsWith("test/") && !file.startsWith("nod
 await writeFile(path.join(installation, "package.json"), JSON.stringify({ private: true, type: "module" }));
 execFileSync("npm", ["install", path.join(work, packed[0].filename), "--no-audit", "--no-fund", "--prefer-offline"], { cwd: installation, env: npmEnv, stdio: "inherit", timeout: 120_000 });
 const plugin = path.join(installation, "node_modules", ...packageName.split("/"));
-const { createSource, loadSnapshot, uniqueMessages, viewedMessages } = await import(path.join(plugin, "dist/source.js"));
-const { contextUsage, formatDuration, formatTps, summarize } = await import(path.join(plugin, "dist/usage.js"));
-const { ContextSourceRpc } = await import(path.join(plugin, "dist/context-rpc.js"));
-const { historicalPerformance, PerformanceMonitor } = await import(path.join(plugin, "dist/performance.js"));
-const { prepareRuntime, summarizeRuntime } = await import(path.join(plugin, "dist/runtime.js"));
+const { createSource, loadSnapshot, uniqueMessages, viewedMessages } = await import(path.join(plugin, "dist/services/source.js"));
+const { contextUsage, summarize } = await import(path.join(plugin, "dist/core/usage.js"));
+const { formatDuration, formatTps } = await import(path.join(plugin, "dist/ui/presentation.js"));
+const { ContextSourceRpc } = await import(path.join(plugin, "dist/services/context/context-rpc.js"));
+const { historicalPerformance } = await import(path.join(plugin, "dist/core/performance.js"));
+const { PerformanceMonitor } = await import(path.join(plugin, "dist/services/performance-monitor.js"));
+const { prepareRuntime, summarizeRuntime } = await import(path.join(plugin, "dist/core/runtime.js"));
 
 let childAgent = "general";
 const requests = [];

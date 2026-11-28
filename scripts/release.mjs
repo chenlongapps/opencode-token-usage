@@ -4,7 +4,7 @@ import path from "node:path";
 import { setTimeout } from "node:timers/promises";
 import { fileURLToPath } from "node:url";
 
-export const PRICE_RELEASE_FILES = ["package-lock.json", "package.json", "src/prices.generated.ts"];
+export const PRICE_RELEASE_FILES = ["package-lock.json", "package.json", "src/core/pricing/prices.generated.ts"];
 const registry = "https://registry.npmjs.org";
 const commitMessage = tag => `chore: update first-party model prices (${tag})`;
 const verificationTimeoutMs = 600_000, verificationIntervalMs = 10_000;
@@ -92,7 +92,7 @@ export async function priceReleaseState({ cwd = process.cwd(), fetcher = fetch }
 export async function preparePriceRelease({ cwd = process.cwd(), fetcher = fetch } = {}) {
   const pkg = await packageInfo(cwd);
   const status = lines(git(cwd, "status", "--porcelain=v1", "--untracked-files=all").split("\n").map(line => line.slice(3)).join("\n"));
-  if (!sameFiles(status, ["src/prices.generated.ts"])) throw new Error("Expected only src/prices.generated.ts to be modified");
+  if (!sameFiles(status, ["src/core/pricing/prices.generated.ts"])) throw new Error("Expected only src/core/pricing/prices.generated.ts to be modified");
   const version = nextPatch(pkg.version), tag = `v${version}`;
   if (!await registryVersion(pkg.name, pkg.version, fetcher)) throw new Error(`Current version ${pkg.version} is unpublished`);
   if (await registryVersion(pkg.name, version, fetcher)) throw new Error(`${pkg.name}@${version} is already published`);

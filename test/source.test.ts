@@ -1,8 +1,8 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { OpenCodeClient } from "@opencode/client";
-import { createSource, loadSnapshot, pages, uniqueMessages, viewedMessages } from "../src/source.js";
-import { modelKey, summarize } from "../src/usage.js";
+import { createSource, loadSnapshot, pages, uniqueMessages, viewedMessages } from "../src/services/source.js";
+import { modelKey, summarize } from "../src/core/usage.js";
 import { FakeSource, deferred, message, page, session, until } from "./helpers.js";
 
 test("paginated history and all descendants, same tree when viewing a grandchild", async () => {

@@ -1,15 +1,10 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { TestContext } from "node:test";
-import {
-  estimatedLiveTps,
-  historicalPerformance,
-  PerformanceMonitor,
-  preparePerformance,
-  smoothLiveTps,
-} from "../src/performance.js";
-import type { PerformanceEvent } from "../src/performance.js";
-import type { UsageMessage } from "../src/usage.js";
+import { estimatedLiveTps, historicalPerformance, preparePerformance, smoothLiveTps } from "../src/core/performance.js";
+import { PerformanceMonitor } from "../src/services/performance-monitor.js";
+import type { PerformanceEvent } from "../src/services/performance-monitor.js";
+import type { UsageMessage } from "../src/core/types.js";
 
 const event = (type: string, id: string, created: number, data: Record<string, unknown>): PerformanceEvent => ({
   type, id, created, data,

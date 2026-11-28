@@ -1,10 +1,10 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { UsageController } from "../src/controller.js";
-import type { UsageState } from "../src/controller.js";
-import { ACTIVITY_CHECK_MS, PerformanceMonitor } from "../src/performance.js";
+import { UsageController } from "../src/services/controller.js";
+import type { UsageState } from "../src/services/controller.js";
+import { ACTIVITY_CHECK_MS, PerformanceMonitor } from "../src/services/performance-monitor.js";
 import { Events, FakeSource, deferred, message, page, session, until } from "./helpers.js";
-import type { UsageMessage } from "../src/usage.js";
+import type { UsageMessage } from "../src/core/types.js";
 
 test("repeated events coalesce and updated messages replace old totals; model switches keep each message model and resize the window", async t => {
   const source = new FakeSource(), events = new Events();

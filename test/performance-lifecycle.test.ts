@@ -1,8 +1,8 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { TestContext } from "node:test";
-import { ACTIVITY_CHECK_MS, PerformanceMonitor } from "../src/performance.js";
-import type { ReadActiveSessions } from "../src/performance.js";
+import { ACTIVITY_CHECK_MS, PerformanceMonitor } from "../src/services/performance-monitor.js";
+import type { ReadActiveSessions } from "../src/services/performance-monitor.js";
 import { Events, deferred } from "./helpers.js";
 
 const remote = 1_800_000_000_000;

@@ -1,9 +1,9 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { UsageController } from "../src/controller.js";
-import type { UsageState } from "../src/controller.js";
-import { RuntimeMonitor } from "../src/runtime-monitor.js";
-import type { UsageMessage } from "../src/usage.js";
+import { UsageController } from "../src/services/controller.js";
+import type { UsageState } from "../src/services/controller.js";
+import { RuntimeMonitor } from "../src/services/runtime-monitor.js";
+import type { UsageMessage } from "../src/core/types.js";
 import { Events, FakeSource, deferred, page, session, until } from "./helpers.js";
 
 const live = (id = "a", started = 1_000): UsageMessage[] => [

@@ -1,10 +1,10 @@
 import type { OpenCodeClient, SessionInfo } from "@opencode/client";
-import { ContextSourceRpc } from "./context-rpc.js";
-import { parseContextSources } from "./context-sources.js";
-import type { ContextSources } from "./context-sources.js";
-import type { ReadActiveSessions } from "./performance.js";
-import { modelKey } from "./usage.js";
-import type { PriceCatalog, UsageMessage } from "./usage.js";
+import { ContextSourceRpc } from "./context/context-rpc.js";
+import { parseContextSources } from "./context/context-sources.js";
+import type { ContextSources } from "./context/context-sources.js";
+import type { ReadActiveSessions } from "./performance-monitor.js";
+import { modelKey } from "../core/usage.js";
+import type { PriceCatalog, UsageMessage } from "../core/types.js";
 
 export type Session = Pick<SessionInfo, "id" | "parentID" | "fork" | "model" | "location" | "title" | "revert">
   & Partial<Pick<SessionInfo, "time">>;

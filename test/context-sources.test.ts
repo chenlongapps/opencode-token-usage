@@ -1,7 +1,8 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { SessionContext } from "@opencode/plugin/promise/session";
-import { breakdownRows, estimateContextSources, parseContextSources, sourceLabels } from "../src/context-sources.js";
+import { estimateContextSources, parseContextSources, sourceLabels } from "../src/services/context/context-sources.js";
+import { breakdownRows } from "../src/ui/presentation.js";
 
 test("last request estimates six distinct input sources without treating them as provider usage", () => {
   const request = {

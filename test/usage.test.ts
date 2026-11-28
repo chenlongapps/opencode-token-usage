@@ -1,8 +1,9 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { builtInPrice, freeReferencePrice } from "../src/pricing.js";
-import { bar, contextUsage, countLabel, estimate, fitUsageSummary, formatCompact, formatCost, formatDuration, formatEstimatedCost, formatRate, formatRateTier, formatRunTime, formatTokens, formatTps, modelKey, normalize, rateRows, requestDetails, requestRows, summarize, summarizeModels, summaryRows, usageRows } from "../src/usage.js";
-import type { ModelRef, Price, UsageMessage } from "../src/usage.js";
+import { builtInPrice, freeReferencePrice } from "../src/core/pricing/pricing.js";
+import { contextUsage, estimate, modelKey, normalize, requestDetails, summarize, summarizeModels } from "../src/core/usage.js";
+import type { ModelRef, Price, UsageMessage } from "../src/core/types.js";
+import { bar, countLabel, fitUsageSummary, formatCompact, formatCost, formatDuration, formatEstimatedCost, formatRate, formatRateTier, formatRunTime, formatTokens, formatTps, rateRows, requestRows, summaryRows, usageRows } from "../src/ui/presentation.js";
 
 const price: Price = { input: 2, output: 8, cache: { read: 0.2, write: 3 } };
 const model = { providerID: "test", id: "model" };

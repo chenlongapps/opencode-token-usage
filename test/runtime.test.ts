@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { prepareRuntime, projectRuntime, summarizeRuntime } from "../src/runtime.js";
-import type { UsageMessage } from "../src/usage.js";
+import { prepareRuntime, projectRuntime, summarizeRuntime } from "../src/core/runtime.js";
+import type { UsageMessage } from "../src/core/types.js";
 
 const input = (id: string, created: number, type = "user"): UsageMessage => ({ id, type, time: { created } });
 const response = (id: string, created: number, completed?: number, finish?: string): UsageMessage => ({

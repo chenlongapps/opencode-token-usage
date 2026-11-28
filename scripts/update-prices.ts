@@ -1,9 +1,9 @@
 import { appendFile, readFile, writeFile } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
-import { GENERATED_PRICE_SNAPSHOT } from "../src/prices.generated.js";
+import { GENERATED_PRICE_SNAPSHOT } from "../src/core/pricing/prices.generated.js";
 import { PRICE_SOURCE_URL, priceSourceCounts, refreshSnapshot, renderSnapshot } from "./pricing-source.js";
 
-const target = fileURLToPath(new URL("../src/prices.generated.ts", import.meta.url));
+const target = fileURLToPath(new URL("../src/core/pricing/prices.generated.ts", import.meta.url));
 const response = await fetch(PRICE_SOURCE_URL, { signal: AbortSignal.timeout(30_000) });
 if (!response.ok) throw new Error(`models.dev price download failed: HTTP ${response.status}`);
 const data: unknown = await response.json();

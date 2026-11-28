@@ -1,4 +1,4 @@
-import type { UsageMessage } from "./usage.js";
+import type { UsageMessage } from "./types.js";
 
 export interface RuntimeSummary {
   status: "loading" | "ready" | "stale" | "unavailable";

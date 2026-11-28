@@ -1,9 +1,9 @@
 import assert from "node:assert/strict";
-import type { Session, UsageSource, Page } from "../src/source.js";
-import { modelKey } from "../src/usage.js";
-import type { UsageMessage, Price } from "../src/usage.js";
-import type { UsageEvent } from "../src/controller.js";
-import type { ContextSources } from "../src/context-sources.js";
+import type { Session, UsageSource, Page } from "../src/services/source.js";
+import { modelKey } from "../src/core/usage.js";
+import type { UsageMessage, Price } from "../src/core/types.js";
+import type { UsageEvent } from "../src/services/controller.js";
+import type { ContextSources } from "../src/services/context/context-sources.js";
 
 export const session = (id: string, parentID?: string): Session => ({
   id, ...(parentID ? { parentID } : {}), location: { directory: "/tmp/usage" },

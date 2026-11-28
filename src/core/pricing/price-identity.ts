@@ -1,5 +1,5 @@
 import { LAB_ALIASES, MODEL_ALIASES, PROVIDER_LABS } from "./aliases.js";
-import type { ModelRef, Price } from "./usage.js";
+import type { ModelRef, Price } from "../types.js";
 
 export interface SnapshotPrice {
   lab: string;

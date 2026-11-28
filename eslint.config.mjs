@@ -17,7 +17,7 @@ export default defineConfig(
     ".cache/",
     "temp/",
     "tmp/",
-    "src/prices.generated.ts",
+    "src/core/pricing/prices.generated.ts",
   ]),
   {
     files: ["**/*.{js,mjs,ts,tsx}"],

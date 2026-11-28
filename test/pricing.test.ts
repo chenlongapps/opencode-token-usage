@@ -1,11 +1,11 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { diffSnapshots, fromModelsDev, priceSourceCounts, refreshSnapshot, renderSnapshot } from "../scripts/pricing-source.js";
-import type { PriceOverride } from "../src/overrides.js";
-import { priceKey, snapshotFreeReferenceLookup, snapshotLookup } from "../src/price-identity.js";
-import { GENERATED_PRICE_SNAPSHOT } from "../src/prices.generated.js";
-import { builtInPrice } from "../src/pricing.js";
-import { estimate, normalize } from "../src/usage.js";
+import type { PriceOverride } from "../src/core/pricing/overrides.js";
+import { priceKey, snapshotFreeReferenceLookup, snapshotLookup } from "../src/core/pricing/price-identity.js";
+import { GENERATED_PRICE_SNAPSHOT } from "../src/core/pricing/prices.generated.js";
+import { builtInPrice } from "../src/core/pricing/pricing.js";
+import { estimate, normalize } from "../src/core/usage.js";
 
 const date = "2026-11-20";
 const novel = "lab/new-text-model";

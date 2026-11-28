@@ -42,8 +42,8 @@ jobs:
         id: changes
         shell: bash
         run: |
-          git diff --check -- src/prices.generated.ts
-          if [[ -n "$(git status --porcelain -- src/prices.generated.ts)" ]]; then
+          git diff --check -- src/core/pricing/prices.generated.ts
+          if [[ -n "$(git status --porcelain -- src/core/pricing/prices.generated.ts)" ]]; then
             echo "changed=true" >> "$GITHUB_OUTPUT"
           else
             echo "changed=false" >> "$GITHUB_OUTPUT"

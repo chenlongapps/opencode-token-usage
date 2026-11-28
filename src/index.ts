@@ -1,6 +1,6 @@
 import { Plugin } from "@opencode/plugin";
-import { ContextCapture } from "./context-capture.js";
-import { ContextSourceRpc } from "./context-rpc.js";
+import { ContextCapture } from "./services/context/context-capture.js";
+import { ContextSourceRpc } from "./services/context/context-rpc.js";
 
 export default Plugin.define({
   id: "opencode-token-usage",
