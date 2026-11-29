@@ -1,5 +1,4 @@
 name: Publish to npm
-run-name: Publish CI ${{ inputs.ci_run_id }} / ${{ inputs.sha }}
 
 on:
   workflow_dispatch:

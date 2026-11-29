@@ -1,5 +1,4 @@
 name: CI
-run-name: CI / ${{ inputs.sha || github.sha }}
 
 on:
   push:
