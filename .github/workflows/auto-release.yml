@@ -5,6 +5,10 @@ on:
     branches: [main]
     paths:
       - package.json
+      # A release fix must be able to resume a pending unpublished version.
+      - .github/workflows/auto-release.yml
+      - scripts/release.mjs
+  workflow_dispatch:
 
 permissions:
   contents: write
@@ -19,6 +23,10 @@ jobs:
     if: github.repository == 'chenlongapps/opencode-token-usage'
     runs-on: ubuntu-latest
     timeout-minutes: 40
+    env:
+      # A manual run compares the current version with npm instead of a push range,
+      # so a failed release can be resumed without bumping the version again.
+      RELEASE_MODE: ${{ github.event_name == 'workflow_dispatch' && 'recover' || 'push' }}
     steps:
       - uses: actions/checkout@v6
         with:
@@ -69,6 +77,12 @@ jobs:
           TMPDIR: ${{ runner.temp }}
           npm_config_cache: ${{ runner.temp }}/release-smoke-npm-cache
         run: npm run test:smoke
+
+      - name: Configure Git identity for release tags
+        if: steps.version.outputs.release == 'true'
+        run: |
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
 
       - name: Create and push the release tag
         id: tag

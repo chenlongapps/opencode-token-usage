@@ -277,7 +277,7 @@ test("auto release compares versions across a multi-commit push and requires syn
   await assert.rejects(autoReleaseState({ cwd, before, after, fetcher: catalog() }), /matching names and versions/);
 });
 
-test("unchanged, downgraded, invalid and missing previous versions never release", async t => {
+test("unchanged published, downgraded, invalid and missing previous versions never release", async t => {
   const { cwd } = await repo(t);
   const before = git(cwd, "rev-parse", "HEAD");
   const metadata = await json(path.join(cwd, "package.json"));
@@ -287,7 +287,8 @@ test("unchanged, downgraded, invalid and missing previous versions never release
   git(cwd, "commit", "-m", "metadata only");
   const changed = git(cwd, "rev-parse", "HEAD");
   assert.deepEqual(await autoReleaseState({ cwd, before, after: changed, fetcher: catalog() }), {
-    release: false, version: "0.4.4", previous: "0.4.4", reason: "package.json version 0.4.4 is unchanged; skipping release.",
+    release: false, version: "0.4.4", previous: "0.4.4", tag: "v0.4.4", tagged: false, published: true,
+    reason: "package.json version 0.4.4 is unchanged and already published; skipping release.",
   });
   assert.deepEqual(await autoReleaseState({ cwd, before: "0".repeat(40), after: changed, fetcher: catalog() }), {
     release: false, version: "0.4.4", reason: "The previous push has no package.json version (new branch); nothing to release.",
@@ -304,6 +305,54 @@ test("unchanged, downgraded, invalid and missing previous versions never release
   pkg.version = "0.4.3";
   await writeFile(path.join(cwd, "package.json"), JSON.stringify(pkg));
   await assert.rejects(autoReleaseState({ cwd, before, after: "f".repeat(40), fetcher: catalog() }), /does not match pushed commit/);
+});
+
+test("an unchanged unpublished version resumes after a failed release or manual recovery", async t => {
+  const { cwd } = await repo(t);
+  const after = await bumpVersion(cwd, "0.4.5");
+  git(cwd, "push", "origin", "main");
+  const expected = {
+    release: true, version: "0.4.5", previous: "0.4.5", tag: "v0.4.5", tagged: false, published: false, resumed: true,
+    reason: "Version 0.4.5 is unchanged but not published on npm; resuming the pending release.",
+  };
+  assert.deepEqual(await autoReleaseState({ cwd, before: after, after, fetcher: catalog() }), expected);
+  assert.deepEqual(await autoReleaseState({ cwd, before: undefined, after, recover: true, fetcher: catalog() }), expected);
+  assert.deepEqual(await prepareAutoRelease({ cwd, before: after, after, fetcher: catalog() }), {
+    release: true, version: "0.4.5", previous: "0.4.5", tag: "v0.4.5", created: true,
+    reason: `Created and pushed annotated tag v0.4.5 at ${after}.`,
+  });
+  assert.deepEqual(await autoReleaseState({ cwd, before: after, after, fetcher: catalog() }), {
+    release: true, version: "0.4.5", previous: "0.4.5", tag: "v0.4.5", tagged: true, published: false, resumed: true,
+    reason: "Resuming the existing tag v0.4.5 after validation.",
+  });
+  assert.deepEqual(await autoReleaseState({ cwd, before: after, after, fetcher: catalog(["0.4.4", "0.4.5"], "0.4.5") }), {
+    release: false, version: "0.4.5", previous: "0.4.5", tag: "v0.4.5", tagged: true, published: true,
+    reason: "package.json version 0.4.5 is unchanged and already published; skipping release.",
+  });
+  assert.equal((await json(path.join(cwd, "package.json"))).version, "0.4.5");
+});
+
+test("a release fix reuses an existing same-version tag on an ancestor without moving it", async t => {
+  const { cwd, remote } = await repo(t);
+  const versionCommit = await bumpVersion(cwd, "0.4.5");
+  git(cwd, "tag", "-a", "v0.4.5", "-m", "v0.4.5");
+  git(cwd, "push", "origin", "main");
+  await writeFile(path.join(cwd, "README.md"), "release workflow fix\n");
+  git(cwd, "add", "README.md");
+  git(cwd, "commit", "-m", "fix: release workflow");
+  const fixCommit = git(cwd, "rev-parse", "HEAD");
+
+  assert.deepEqual(await autoReleaseState({ cwd, before: versionCommit, after: fixCommit, fetcher: catalog() }), {
+    release: true, version: "0.4.5", previous: "0.4.5", tag: "v0.4.5", tagged: false, published: false, resumed: true,
+    reason: "Version 0.4.5 is unchanged; existing tag v0.4.5 will be reused after validation.",
+  });
+  assert.deepEqual(await prepareAutoRelease({ cwd, before: versionCommit, after: fixCommit, fetcher: catalog() }), {
+    release: true, version: "0.4.5", previous: "0.4.5", tag: "v0.4.5", created: true,
+    reason: `Created and pushed annotated tag v0.4.5 at ${versionCommit}.`,
+  });
+  assert.equal(git(cwd, "rev-parse", "v0.4.5^{commit}"), versionCommit);
+  assert.equal(git(remote, "rev-parse", "v0.4.5^{commit}"), versionCommit);
+  assert.notEqual(fixCommit, versionCommit);
 });
 
 test("published targets, newer npm latest and registry faults stop auto release", async t => {
@@ -465,6 +514,12 @@ test("the auto-release CLI reports its decision to workflow outputs and the job 
   assert.equal(await readFile(output, "utf8"), stdout);
   assert.match(await readFile(summary, "utf8"), /Detected 0\.4\.4 -> 0\.4\.5/);
 
+  const recovered = execFileSync(process.execPath, ["--import", mock, path.resolve("scripts/release.mjs"), "auto-release-state"], {
+    cwd, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"],
+    env: { ...process.env, RELEASE_MODE: "recover", AFTER_SHA: after, GITHUB_STEP_SUMMARY: summary, GITHUB_OUTPUT: path.join(root, "recover-output") },
+  });
+  assert.match(recovered, /^release=true\nversion=0\.4\.5\nprevious=0\.4\.5\ntag=v0\.4\.5\ntagged=false\npublished=false\nresumed=true\nreason=Version 0\.4\.5 is unchanged/);
+
   assert.throws(() => execFileSync(process.execPath, ["--import", mock, path.resolve("scripts/release.mjs"), "auto-release-state"], {
     cwd, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"],
     env: { ...process.env, BEFORE_SHA: "f".repeat(40), AFTER_SHA: after, GITHUB_STEP_SUMMARY: summary, GITHUB_OUTPUT: output },
@@ -474,6 +529,30 @@ test("the auto-release CLI reports its decision to workflow outputs and the job 
     return true;
   });
   assert.match(await readFile(summary, "utf8"), /Auto release detection failed: Cannot read a stable package\.json version at previous commit/);
+});
+
+test("release workflows configure bot Git identity before creating tags or commits", async () => {
+  const identity = [
+    "git config user.name 'github-actions[bot]'",
+    "git config user.email '41898282+github-actions[bot]@users.noreply.github.com'",
+  ];
+  const workflow = await readFile(path.resolve(".github/workflows/auto-release.yml"), "utf8");
+  const tagStep = workflow.indexOf("prepare-auto-release");
+  assert.ok(tagStep > 0);
+  for (const line of identity) {
+    const configured = workflow.indexOf(line);
+    assert.ok(configured >= 0 && configured < tagStep, `${line} must run before prepare-auto-release`);
+  }
+  assert.match(workflow, /workflow_dispatch:/);
+  assert.match(workflow, /RELEASE_MODE: \$\{\{ github\.event_name == 'workflow_dispatch' && 'recover' \|\| 'push' \}\}/);
+
+  const prices = await readFile(path.resolve(".github/workflows/update-prices.yml"), "utf8");
+  const priceStep = prices.indexOf("prepare-price");
+  assert.ok(priceStep > 0);
+  for (const line of identity) {
+    const configured = prices.indexOf(line);
+    assert.ok(configured >= 0 && configured < priceStep, `${line} must run before prepare-price`);
+  }
 });
 
 test("publication verification waits beyond the old two-minute window for registry visibility", async t => {

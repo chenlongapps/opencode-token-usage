@@ -88,6 +88,26 @@ function localTagCommit(cwd, tag) {
   return git(cwd, "rev-parse", `refs/tags/${tag}^{commit}`);
 }
 
+function isAncestor(cwd, ancestor, descendant) {
+  try {
+    git(cwd, "merge-base", "--is-ancestor", ancestor, descendant);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/** A tag may be reused when it is the same version on an ancestor of the pushed commit. */
+function tagMatches(cwd, tag, commit, target, version) {
+  if (commit === target) return true;
+  if (!isAncestor(cwd, commit, target)) return false;
+  try {
+    return commitVersion(cwd, commit, `tag ${tag}`) === version;
+  } catch {
+    return false;
+  }
+}
+
 /** Annotated tags need the peeled ^{} line; lightweight tags already point at the commit. */
 function remoteTagCommit(cwd, tag) {
   const output = git(cwd, "ls-remote", "--tags", "origin", `refs/tags/${tag}`, `refs/tags/${tag}^{}`);
@@ -128,23 +148,20 @@ function isPriceReleaseCommit(cwd, revision, version) {
 
 /**
  * Detect an intentional version bump between the pushed commits.
- * Missing npm versions alone are not enough: registry faults must abort.
+ * An unchanged version can still resume a pending release after an earlier
+ * failure, but never republishes a version already visible on npm.
  */
-export async function autoReleaseState({ cwd = process.cwd(), before, after, fetcher = fetch } = {}) {
+export async function autoReleaseState({ cwd = process.cwd(), before, after, recover = false, fetcher = fetch } = {}) {
   assertCheckedOut(cwd, after);
   const pkg = await packageInfo(cwd);
-  const previous = commitVersion(cwd, before);
+  const previous = recover ? pkg.version : commitVersion(cwd, before);
   if (previous === undefined) {
     return { release: false, version: pkg.version, reason: "The previous push has no package.json version (new branch); nothing to release." };
   }
-  if (previous === pkg.version) {
-    return { release: false, version: pkg.version, previous, reason: `package.json version ${pkg.version} is unchanged; skipping release.` };
-  }
-  assertNewer(pkg.version, previous);
 
   const tag = `v${pkg.version}`, target = after ?? git(cwd, "rev-parse", "HEAD");
   const localTag = localTagCommit(cwd, tag);
-  if (localTag && localTag !== target) {
+  if (localTag && !tagMatches(cwd, tag, localTag, target, pkg.version)) {
     throw new Error(`Tag ${tag} already points to ${localTag}, not ${target}; refusing to move it`);
   }
   if (isPriceReleaseCommit(cwd, target, pkg.version)) {
@@ -156,6 +173,25 @@ export async function autoReleaseState({ cwd = process.cwd(), before, after, fet
 
   const published = !!await registryVersion(pkg.name, pkg.version, fetcher);
   const tagged = localTag !== undefined && isAutoReleaseTag(cwd, tag);
+  if (previous === pkg.version) {
+    if (published) {
+      return {
+        release: false, version: pkg.version, previous, tag, tagged, published: true,
+        reason: `package.json version ${pkg.version} is unchanged and already published; skipping release.`,
+      };
+    }
+    assertNewer(pkg.version, await registryVersion(pkg.name, "latest", fetcher));
+    return {
+      release: true, version: pkg.version, previous, tag, tagged, published: false, resumed: true,
+      reason: tagged
+        ? `Resuming the existing tag ${tag} after validation.`
+        : localTag
+          ? `Version ${pkg.version} is unchanged; existing tag ${tag} will be reused after validation.`
+          : `Version ${pkg.version} is unchanged but not published on npm; resuming the pending release.`,
+    };
+  }
+
+  assertNewer(pkg.version, previous);
   if (published) {
     return {
       release: false, version: pkg.version, previous, tag, tagged, published: true,
@@ -174,25 +210,30 @@ export async function autoReleaseState({ cwd = process.cwd(), before, after, fet
 }
 
 /** Push the tag only after validation and confirm main has not moved to a newer version. */
-export async function prepareAutoRelease({ cwd = process.cwd(), before, after, fetcher = fetch } = {}) {
-  const state = await autoReleaseState({ cwd, before, after, fetcher });
+export async function prepareAutoRelease({ cwd = process.cwd(), before, after, recover = false, fetcher = fetch } = {}) {
+  const state = await autoReleaseState({ cwd, before, after, recover, fetcher });
   if (!state.release) return state;
   const target = after ?? git(cwd, "rev-parse", "HEAD");
   const localTag = localTagCommit(cwd, state.tag), remoteTag = remoteTagCommit(cwd, state.tag);
-  if (localTag && localTag !== target) throw new Error(`Tag ${state.tag} already points to ${localTag}, not ${target}; refusing to move it`);
-  if (remoteTag && remoteTag !== target) throw new Error(`Remote tag ${state.tag} already points to ${remoteTag}, not ${target}; refusing to move it`);
-  // An existing tag was already validated before main could advance. Without one,
-  // tolerate unrelated later commits but never tag a version superseded on main.
-  if (!localTag && !remoteTag) assertCurrentMain(cwd, target, state.version);
+  if (localTag && !tagMatches(cwd, state.tag, localTag, target, state.version)) {
+    throw new Error(`Tag ${state.tag} already points to ${localTag}, not ${target}; refusing to move it`);
+  }
+  if (remoteTag && !tagMatches(cwd, state.tag, remoteTag, target, state.version)) {
+    throw new Error(`Remote tag ${state.tag} already points to ${remoteTag}, not ${target}; refusing to move it`);
+  }
+  // A remote tag was already validated before main could advance. Otherwise tolerate
+  // unrelated later commits but never push a version superseded on main.
+  if (!remoteTag) assertCurrentMain(cwd, target, state.version);
 
+  const releaseCommit = remoteTag ?? localTag ?? target;
   if (!localTag) git(cwd, "tag", "-a", state.tag, "-m", `auto-release ${state.tag}`);
   const created = remoteTag === undefined;
   if (created) git(cwd, "push", "origin", `refs/tags/${state.tag}`);
   return {
     release: true, version: state.version, previous: state.previous, tag: state.tag, created,
     reason: created
-      ? `Created and pushed annotated tag ${state.tag} at ${target}.`
-      : `Tag ${state.tag} already exists at ${target}; reusing it without moving it.`,
+      ? `Created and pushed annotated tag ${state.tag} at ${releaseCommit}.`
+      : `Tag ${state.tag} already exists at ${releaseCommit}; reusing it without moving it.`,
   };
 }
 
@@ -312,7 +353,8 @@ async function main() {
   switch (process.argv[2]) {
     case "auto-release-state": {
       try {
-        const state = await autoReleaseState({ before: process.env.BEFORE_SHA, after: process.env.AFTER_SHA });
+        const recover = process.env.RELEASE_MODE === "recover";
+        const state = await autoReleaseState({ before: process.env.BEFORE_SHA, after: process.env.AFTER_SHA, recover });
         await output(state);
         if (process.env.GITHUB_STEP_SUMMARY) await appendFile(process.env.GITHUB_STEP_SUMMARY, `${state.reason}\n`);
       } catch (error) {
@@ -323,7 +365,8 @@ async function main() {
     }
     case "prepare-auto-release": {
       try {
-        const state = await prepareAutoRelease({ before: process.env.BEFORE_SHA, after: process.env.AFTER_SHA });
+        const recover = process.env.RELEASE_MODE === "recover";
+        const state = await prepareAutoRelease({ before: process.env.BEFORE_SHA, after: process.env.AFTER_SHA, recover });
         await output(state);
         if (process.env.GITHUB_STEP_SUMMARY) await appendFile(process.env.GITHUB_STEP_SUMMARY, `${state.reason}\n`);
       } catch (error) {

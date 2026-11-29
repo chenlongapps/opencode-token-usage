@@ -15,13 +15,13 @@ GitHub Actions 的发布任务需要 `id-token: write`，并使用 GitHub 托管
 
 ## 从 main 自动发布
 
-`.github/workflows/auto-release.yml` 监听 `main` 上涉及 `package.json` 的 Push，比较 Push 前后两个提交中的 `version` 字段，而不是只判断文件是否变化：
+`.github/workflows/auto-release.yml` 监听 `main` 上涉及 `package.json`、发布工作流或发布脚本的 Push，也可在 Actions 中选择 `main` 手动运行：
 
-1. 版本未变化时跳过；一次 Push 可包含多个 Commit，只比较 Push 前后的最终版本。
+1. Push 比较前后两个提交中的 `version` 字段；一次 Push 可包含多个 Commit，只比较最终版本。版本未变化且已发布时跳过；若当前版本仍未发布，则继续恢复上次失败留下的待发布版本。手动运行直接比较当前版本与 npm。
 2. 拒绝版本降级、非稳定版本号（例如预发布版本）以及 `package.json`／`package-lock.json` 版本不一致。
 3. 查询 npm：目标版本已发布则跳过；未发布时要求它高于 npm `latest`；registry 故障或无法确认时直接失败，不把错误当作“未发布”。
 4. 安装依赖并执行 lint、类型检查、测试、构建、打包内容和完整 smoke test。
-5. 创建 annotated Tag（例如 `v0.5.17`）并推送；已有同名 Tag 只允许复用同一提交，绝不移动或强制覆盖。
+5. 配置 `github-actions[bot]` 的仓库级 Git 身份，创建 annotated Tag（例如 `v0.5.17`）并推送；已有同名 Tag 只允许复用同一提交，绝不移动或强制覆盖。
 6. 创建 GitHub Release，使用 GitHub 自动生成的 Release Notes；已有 Release 保持不变。
 7. 显式触发该 Tag 上的 [`publish.yml`](.github/workflows/publish.yml)，由它完成唯一的 npm 发布入口。
 
@@ -42,11 +42,12 @@ git push
 
 - 自动发布自身按 `main` 串行执行且不取消进行中的任务，避免多个版本同时创建 Tag 或 Release。短时间内连续推送多个版本时，被更新 Push 取代的旧运行不会重放；最新运行按照自己的 Push 前后版本处理。
 - 创建 Tag 前会重新读取远端 `main` 和 Tag。验证期间 `main` 出现更新版本时中止，避免旧版本覆盖 `latest`；如果只是新增无关提交且版本未变，仍为已验证的版本提交打 Tag。
-- Tag 已存在且指向同一提交时，重跑会复用它；指向不同提交时失败并要求人工检查，不使用 `--force`。
+- Tag 已存在且指向同一提交，或指向包含相同版本的祖先提交时，重跑会复用它且不移动；指向其他提交时失败并要求人工检查，不使用 `--force`。
+- 发布工作流或脚本的修复提交会重新触发检查；即使版本未变，只要当前版本仍不在 npm，就会恢复该版本的发布。因此修复 Tag 身份等失败后不需要额外升版本。
 - npm 中已有目标版本时直接跳过。已经创建的 GitHub Release 不会重复创建，也不会被改写。
 - GitHub Release 创建成功但 npm 发布失败时，重新运行原自动发布或直接重试原 Tag 的 `publish.yml`；不会因为失败自动增加版本号。
 - `npm publish` 成功但可见性校验超时：先查询目标版本和 `latest`，等待 npm 处理；确认可见后重试原 Tag。持续 registry 故障不会被当作版本不存在或发布成功。
-- 自动发布只在版本升级时执行完整检查。已有自动发布 Tag 的恢复运行跳过重复测试和构建，直接继续创建 Release 并触发 `publish.yml`；人工预先创建的 Tag 仍须通过完整检查后才复用。
+- 自动发布在检测到版本升级或未发布版本恢复时执行完整检查。已有自动发布 Tag 的恢复运行跳过重复测试和构建，直接继续创建 Release 并触发 `publish.yml`；人工预先创建的 Tag 仍须通过完整检查后才复用。
 
 ## 自动价格 patch
 
@@ -79,6 +80,12 @@ git push
 - npm 已收到版本：重跑发布任务会跳过 `npm publish`，不修改已有版本或其 dist-tag。
 - `npm publish` 成功但可见性校验超时：不另升版本或移动标签。先查询目标版本与 `latest`；版本已出现时重跑原标签，版本尚未出现时等待 npm 处理。
 
+若修复的是自动发布工作流或脚本，重跑旧运行仍会使用旧提交中的实现；合并修复后手动恢复当前 `main` 上的待发布版本：
+
+```bash
+gh workflow run auto-release.yml --ref main
+```
+
 重试标签上的发布（不要选择 `main`）：
 
 ```bash
@@ -110,7 +117,7 @@ npm 接受发布后可能需要几分钟才能完成处理和更新 `latest`。�
 
 ## 常见问题
 
-- 修改了 `package.json` 但没有自动发布：确认 Push 落在 `main` 且包含 `package.json`；版本未变化、目标版本已发布或属于价格专用提交时会正常跳过。
+- 修改了 `package.json` 但没有自动发布：确认 Push 落在 `main` 且涉及 `package.json`、自动发布工作流或发布脚本；只有目标版本已发布或属于价格专用提交时才会跳过，版本未变但尚未发布时会恢复。
 - `Git working directory not clean`：`npm version` 要求工作区干净，先提交或暂存现有改动；自动发布使用的 `--no-git-tag-version` 不会创建本地 Tag。
 - GitHub 没有新 Tag：检查自动发布检测与验证步骤；失败不会自动升版本，也不会创建指向其他提交的 Tag。
 - Tag 已存在但指向其他提交：工作流会失败且不会移动 Tag。人工确认旧 Tag 和版本来源后再处理。

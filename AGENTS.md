@@ -22,7 +22,7 @@ npm run test:smoke
 - lint 使用 ESLint Flat Config（`eslint.config.mjs`）及 JS／TypeScript 推荐规则，不负责格式化；`npm run lint:fix` 可自动修复支持的问题。忽略构建产物、依赖、临时目录和生成的价格快照；不启用 React 规则。ESLint 10 在 Node 22 分支要求 >=22.13（也支持 Node >=24），不改变插件运行时 Node >=22 的要求。
 - smoke 打包并隔离安装插件，使用 Python 3 终端、本地模拟提供商和 OpenCode 2 稳定版（最低 2.0.9）；未验证宿主只警告，仍执行实际检查。当前 SDK 的已验证宿主及边界见 `docs/verification.md`，旧 SDK 的验证结果不能自动继承。
 - 默认使用 PATH 中的 `opencode`；设置 `OPENCODE_BIN` 可为版本探测、服务端和 TUI 指定同一独立二进制。
-- `main` 上修改 `package.json` 版本的 Push 由 `.github/workflows/auto-release.yml` 处理：比较 Push 前后版本、运行完整检查，再创建 Tag／Release 并显式 dispatch `publish.yml`。不强制移动已有 Tag，不重复发布已有版本；价格专用提交仍由 `update-prices.yml` 自行创建 Release 和重试。
+- `main` 上涉及 `package.json`、自动发布工作流或发布脚本的 Push 由 `.github/workflows/auto-release.yml` 处理，也可手动恢复当前未发布版本：比较版本、运行完整检查，再配置 bot Git 身份、创建 Tag／Release 并显式 dispatch `publish.yml`。不强制移动已有 Tag，不重复发布已有版本；版本未变但尚未发布时恢复原版本，价格专用提交仍由 `update-prices.yml` 自行创建 Release 和重试。
 
 ## 代码导航
 
