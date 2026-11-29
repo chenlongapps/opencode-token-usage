@@ -46,8 +46,17 @@ export function releaseKind(cwd, event, before, version) {
   return "release";
 }
 
-const artifactName = (attempt, kind) => `npm-package-${attempt}-${kind}`;
 const tarballIntegrity = async file => `sha512-${createHash("sha512").update(await readFile(file)).digest("base64")}`;
+
+async function listRunArtifacts(api, runId) {
+  const artifacts = [];
+  for (let page = 1; page <= 10; page++) {
+    const result = await api(`actions/runs/${runId}/artifacts?per_page=100&page=${page}`);
+    artifacts.push(...result.artifacts);
+    if (result.artifacts.length < 100) return artifacts;
+  }
+  throw new Error(`Too many artifacts to verify for CI run ${runId}`);
+}
 
 export async function packForCI({ cwd, directory, repository, runId, attempt, event, before }) {
   const sha = git(cwd, "rev-parse", "HEAD");
@@ -78,25 +87,25 @@ export async function packForCI({ cwd, directory, repository, runId, attempt, ev
 }
 
 export function trustedCI(run, { repository, repositoryId, runId, attempt } = {}) {
-  const sha = /^CI \/ ([0-9a-f]{40})$/.exec(run?.display_title)?.[1];
+  const headSha = run?.head_sha;
   if (String(run?.id) !== runId || run?.path !== workflow || run.head_branch !== "main" ||
       !["push", "workflow_dispatch"].includes(run.event) || run.status !== "completed" || run.conclusion !== "success" ||
       run.repository?.full_name !== repository || run.head_repository?.full_name !== repository ||
       String(run.repository?.id) !== repositoryId || String(run.head_repository?.id) !== repositoryId ||
       !idPattern.test(String(run.run_attempt)) || (attempt && String(run.run_attempt) !== attempt) ||
-      !sha || !shaPattern.test(run.head_sha ?? "") || (run.event === "push" && sha !== run.head_sha)) {
+      !shaPattern.test(headSha ?? "")) {
     throw new Error(`CI run ${runId} is not a successful trusted main run for the requested attempt`);
   }
-  return sha;
+  return headSha;
 }
 
 export async function ciEvidence(api, run, context) {
   const { runId, repositoryId } = context;
-  const sha = trustedCI(run, context);
+  const headSha = trustedCI(run, context);
   const { jobs } = await api(`actions/runs/${runId}/jobs?filter=latest&per_page=100`);
   const completed = requiredJobs.map(name => {
     const matches = jobs.filter(job => job.name === name);
-    if (matches.length !== 1 || matches[0].conclusion !== "success" || matches[0].head_sha !== run.head_sha) {
+    if (matches.length !== 1 || matches[0].conclusion !== "success" || matches[0].head_sha !== headSha) {
       throw new Error(`CI run ${runId} is missing a successful ${name} job`);
     }
     return matches[0];
@@ -105,21 +114,36 @@ export async function ciEvidence(api, run, context) {
   const builtAttempt = requireId(completed[0].run_attempt, "CI build attempt");
   if (Number(builtAttempt) > run.run_attempt) throw new Error(`CI run ${runId} changed while reading its jobs`);
 
-  for (const kind of ["release", "check"]) {
-    const name = artifactName(builtAttempt, kind);
-    const { artifacts } = await api(`actions/runs/${runId}/artifacts?name=${name}`);
-    if (!artifacts.length || (artifacts.length === 1 && artifacts[0].expired)) continue;
-    const [artifact] = artifacts;
-    const owner = artifact.workflow_run;
-    if (artifacts.length !== 1 || artifact.name !== name || artifact.expired !== false ||
-        !/^sha256:[a-f0-9]{64}$/.test(artifact.digest ?? "") ||
-        String(owner?.id) !== runId || String(owner?.repository_id) !== repositoryId ||
-        String(owner?.head_repository_id) !== repositoryId || owner.head_branch !== "main" || owner.head_sha !== run.head_sha) {
-      throw new Error(`Invalid npm artifact source for CI run ${runId}`);
-    }
-    return { sha, headSha: run.head_sha, runId, attempt: String(run.run_attempt), builtAttempt, artifactId: requireId(artifact.id, "artifact ID"), kind };
+  const artifacts = await listRunArtifacts(api, runId);
+  const prefix = `npm-package-${builtAttempt}-`;
+  const candidates = artifacts.filter(artifact => artifact.name?.startsWith(prefix));
+  if (!candidates.length) {
+    // A push's package source is the trusted workflow head. A dispatch's
+    // head_sha identifies the workflow ref, not a historical input SHA.
+    return { sha: run.event === "push" ? headSha : undefined, headSha, runId, attempt: String(run.run_attempt), builtAttempt };
   }
-  return { sha, runId, attempt: String(run.run_attempt) };
+  if (candidates.length !== 1) throw new Error(`Invalid npm artifact source for CI run ${runId}`);
+  const [artifact] = candidates;
+  const namedSource = /^npm-package-(\d+)-(release|check)-([0-9a-f]{40})$/.exec(artifact.name);
+  const legacyPush = /^npm-package-(\d+)-(release|check)$/.exec(artifact.name);
+  if ((!namedSource && (run.event !== "push" || !legacyPush)) ||
+      (namedSource?.[1] ?? legacyPush?.[1]) !== builtAttempt) {
+    throw new Error(`Invalid npm artifact source for CI run ${runId}`);
+  }
+  const kind = namedSource?.[2] ?? legacyPush?.[2];
+  const sha = namedSource?.[3] ?? headSha;
+  const owner = artifact.workflow_run;
+  if ((run.event === "push" && sha !== headSha) || typeof artifact.expired !== "boolean" ||
+      String(owner?.id) !== runId || String(owner?.repository_id) !== repositoryId ||
+      String(owner?.head_repository_id) !== repositoryId || owner.head_branch !== "main" || owner.head_sha !== headSha ||
+      (!artifact.expired && !/^sha256:[a-f0-9]{64}$/.test(artifact.digest ?? ""))) {
+    throw new Error(`Invalid npm artifact source for CI run ${runId}`);
+  }
+  if (artifact.expired) return { sha, headSha, runId, attempt: String(run.run_attempt), builtAttempt, kind };
+  return {
+    sha, headSha, runId, attempt: String(run.run_attempt), builtAttempt,
+    artifactId: requireId(artifact.id, "artifact ID"), kind,
+  };
 }
 
 function context(runId, attempt) {
@@ -144,17 +168,17 @@ async function findEvidence(sha) {
   const route = "actions/workflows/ci.yml/runs?branch=main&status=success&per_page=100";
   const sameHead = await github(`${route}&head_sha=${sha}`);
   for (const run of sameHead.workflow_runs) {
-    if (run.display_title !== `CI / ${sha}` || !["push", "workflow_dispatch"].includes(run.event)) continue;
+    if (!["push", "workflow_dispatch"].includes(run.event)) continue;
     const evidence = await evidenceForRun(run.id, run.run_attempt);
-    if (evidence.artifactId) return evidence;
+    if (evidence.sha === sha && evidence.artifactId) return evidence;
   }
-  // An explicit CI dispatch may have built a historical SHA under a newer workflow revision.
+  // A dispatch's head_sha is its workflow ref, so inspect its source-bound artifact name.
   for (let page = 1; page <= 10; page++) {
     const dispatched = await github(`${route}&event=workflow_dispatch&page=${page}`);
     for (const run of dispatched.workflow_runs) {
-      if (run.head_sha === sha || run.display_title !== `CI / ${sha}`) continue;
+      if (run.event !== "workflow_dispatch") continue;
       const evidence = await evidenceForRun(run.id, run.run_attempt);
-      if (evidence.artifactId) return evidence;
+      if (evidence.sha === sha && evidence.artifactId) return evidence;
     }
     if (dispatched.workflow_runs.length < 100) break;
   }
@@ -170,12 +194,14 @@ async function detect(cwd) {
     if (action !== "completed") throw new Error("Expected a completed workflow_run event");
     trustedCI(upstream, context(upstream.id, upstream.run_attempt));
     evidence = await evidenceForRun(upstream.id, upstream.run_attempt, upstream);
+    if (!evidence.sha) throw new Error("The CI run does not identify its source commit; recover using the exact SHA.");
     if (evidence.kind === "check") return note("The main push did not change the package version.");
     if (!evidence.artifactId) throw new Error("No live CI package artifact. Run Auto release manually with the exact SHA.");
     sha = evidence.sha;
   } else if (CI_RUN_ID) {
     if (RELEASE_SHA) throw new Error("Select a CI run ID or a commit SHA, not both");
     evidence = await evidenceForRun(CI_RUN_ID);
+    if (!evidence.sha) throw new Error("The CI run does not identify its source commit; recover using the exact SHA.");
     sha = evidence.sha;
   } else {
     sha = requireSha(RELEASE_SHA || GITHUB_SHA);

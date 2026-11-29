@@ -67,7 +67,7 @@ jobs:
       - uses: actions/upload-artifact@v6
         id: upload
         with:
-          name: npm-package-${{ github.run_attempt }}-${{ steps.pack.outputs.kind }}
+          name: npm-package-${{ github.run_attempt }}-${{ steps.pack.outputs.kind }}-${{ steps.source.outputs.sha }}
           path: ${{ runner.temp }}/npm-package/
           if-no-files-found: error
           compression-level: 0
