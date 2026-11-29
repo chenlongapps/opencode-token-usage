@@ -12,6 +12,10 @@ Price entries reflect the built-in snapshot for that version and do not represen
 
 - Sidebar cumulative numbers now roll from the value already on screen to the new value. The first complete snapshot, newly appearing rows and session switches are shown directly. This is display-only: statistics, pricing, controller behavior and history reads are unchanged. TPS, TTFT and Run Time are not tweened because their frequent refresh would keep a long animation permanently behind.
 
+### Fixed
+
+- OpenCode 2.0.28 no longer loses the sidebar after the rolling animation was added. That host provides an older `@opentui/solid` without `onAnimationTick`, so the named ESM import failed at link time and the whole TUI plugin was skipped. The frame binding is now resolved from a namespace import and the panel falls back to direct values when it is unavailable; hosts with the binding keep the 180 ms roll.
+
 ## [0.5.13] - 2026-11-28
 
 ### Changed

@@ -10,6 +10,27 @@ export interface Motion {
   step(time: number): boolean;
 }
 
+/** The OpenTUI `onAnimationTick` binding: present in the OpenTUI shipped with OpenCode 2.3, absent in 2.0.x. */
+export type AnimationTick = (
+  fps: number | (() => number | undefined),
+  callback: (deltaTime: number, ticks: number, time: number) => void,
+) => void;
+
+export interface AnimationTickModule {
+  onAnimationTick?: unknown;
+}
+
+/**
+ * Resolves the optional host frame binding without a named ESM import. OpenCode
+ * 2.0.x links plugins against an older @opentui/solid that has no
+ * `onAnimationTick`, and a named import fails the entire TUI module at link
+ * time. A namespace import keeps the plugin loadable so it can degrade instead.
+ */
+export function animationTickOf(module: AnimationTickModule): AnimationTick | undefined {
+  const tick = module.onAnimationTick;
+  return typeof tick === "function" ? tick as AnimationTick : undefined;
+}
+
 interface TweenState {
   from: number;
   to: number;

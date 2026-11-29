@@ -1,3 +1,39 @@
+# 侧边栏数字滚动动画的旧宿主兼容（2026-11-29）
+
+[GitHub Actions 46259528749](https://github.com/chenlongapps/opencode-token-usage/actions/runs/46259528749) 的 `smoke (2.0.28)` 在 `scripts/smoke.mjs:442` 报 `Timed out: empty sidebar`；同一提交的 `verify` 与 `smoke (2.3.0)` 通过。诊断产物 `smoke-2.0.28` 中，`final-0.txt` 只有宿主空会话界面，没有任何插件行；`plugins.json` 仍把 `opencode-token-usage` 标为 `active` 且 `features.tui` 为真，`server.log` 无异常。真实原因为 TUI 端模块未加载，而不是渲染帧或断言等待时间不足：
+
+```text
+level=WARN ... message="plugin operation failed" component=plugin stage=read
+  error="Export named 'onAnimationTick' not found in module 'opentui:runtime-module:%40opentui%2Fsolid'."
+  entrypoint=.../@chenlongapps/opencode-token-usage/tui.js role=cli
+```
+
+## 根因与两版对比
+
+提交 `f0316c5` 在 `src/ui/motion-solid.tsx` 使用 `import { onAnimationTick } from "@opentui/solid"`。宿主通过 `opentui:runtime-module:…` 虚拟模块链接插件，具名导入会在模块实例化阶段校验；旧宿主的 `@opentui/solid` 没有该导出，因此 `tui.js` 整体不执行，侧边栏、子代理摘要和命令槽都未注册。日志中的 `stage=read` 是链接失败，不是读取统计失败。
+
+用同一探针插件在两个宿主中打印命名空间导出（本地真实二进制）：
+
+| 能力 | OpenCode 2.0.28 | OpenCode 2.3.0 |
+| --- | --- | --- |
+| `@opentui/solid` 的 `onAnimationTick` | 不存在（`typeof` 为 `undefined`） | 存在（函数） |
+| `@opentui/solid` 其他差异 | — | 新增 `RenderableContext`、`removeNode` |
+| `CliRenderer` 帧 API | `setFrameCallback`／`removeFrameCallback`／`clearFrameCallbacks` | 另有 `requestAnimationFrame`／`cancelAnimationFrame`／`onAnimationTick`／`scheduleAnimationTick` 等 |
+| 虚拟模块加载 | 支持命名空间导入；具名缺失导出会导致链接失败 | 同左，且导出齐全 |
+
+## 修复
+
+- `src/ui/motion.ts` 新增 `animationTickOf()`：从命名空间对象读取 `onAnimationTick`，仅接受函数；缺失时返回 `undefined`。
+- `src/ui/motion-clock.ts` 新增宿主帧绑定时钟与滚动值实现。无 ticker 时 `animated` 为 `false`，`follow()` 为空操作，快照经 `directValues()` 取整后立即写入；有 ticker 时沿用原 180ms 补间、共享 tick 和空闲自动退订。
+- `src/ui/motion-solid.tsx` 改为 `import * as opentuiSolid from "@opentui/solid"`，模块加载时解析一次帧绑定。OpenCode 2.0.28 因此可以正常加载，统计值直接显示；2.3.0 继续显示滚动动画。
+- 统计、定价、控制器、历史读取与面板行序均未改动；未删除测试、未放宽断言、未增加 smoke 超时。
+
+## 验证
+
+新增 4 项兼容回归测试（`test/motion-clock.test.ts`）：缺失／非法导出解析为 `undefined`；无 ticker 时快照直接显示且不订阅帧；有 ticker 时启动、补间并在落点退订；切换会话的重置不会倒滚。测试用 `solid-js` 浏览器构建注入反应式原语，因为 Node 条件解析到 effects 不执行的服务端构建。`npm run lint`、`npm run typecheck`、320 项 `npm test`、`npm run build` 通过。
+
+两个宿主的完整 `npm run test:smoke` 均在本地通过：OpenCode 2.0.28 产物 `token-usage-smoke-g9SDIQ`，OpenCode 2.3.0 产物 `token-usage-smoke-6i1JKB`；修复前 2.0.28 的失败产物为 `token-usage-smoke-boRYRR`。两个新日志中 `plugin operation failed` 均为 0 次。2.3.0 后续统计断言读取的是更新后的数值，因此也验证了 tick 补间能够落点；未用固定帧截图断言动画中间值。本次结果未推送，远程 CI 需提交后另行确认。
+
 # 0.5.13 源码分层与发布准备（2026-11-28）
 
 `src/` 按职责拆分为 `core/`（用量与上下文统计、TPS／TTFT、耗时、价格快照）、`services/`（V2 API 来源、控制器、实时监视器、上下文捕获）和 `ui/`（`components/`、`panels/`、`dialogs/` 与 `presentation.ts` 展示转换），`tui.tsx` 只保留插件入口及侧边栏／子代理挂载。`scripts/build.mjs` 改为递归转换 `dist` 下全部 `.jsx`（含 `dist/ui/**`），Babel 无输出时失败；价格快照、发布与价格更新脚本、价格工作流、ESLint 忽略项及文档路径同步为 `src/core/pricing/`。统计口径、行序、快捷键与弹窗布局未变，本次未修改价格快照、依赖版本或界面行为。
