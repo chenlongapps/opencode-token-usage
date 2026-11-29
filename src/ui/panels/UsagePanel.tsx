@@ -34,5 +34,5 @@ export function UsagePanel(props: {
   });
   onCleanup(() => { controller.dispose(); unregister(); });
 
-  return <UsageView context={props.context} state={state} openDetails={() => props.open(props.sessionID)} />;
+  return <UsageView context={props.context} state={state} sessionID={props.sessionID} openDetails={() => props.open(props.sessionID)} />;
 }

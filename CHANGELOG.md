@@ -6,6 +6,12 @@ Major features, behavior changes, and fixes are listed in reverse version order.
 
 Price entries reflect the built-in snapshot for that version and do not represent current rates or provider bills. See [README.md](README.md) for current usage and statistics conventions, and the [verification record](docs/verification.md) for historical checks and validation boundaries.
 
+## [Unreleased]
+
+### Added
+
+- Sidebar cumulative numbers now roll from the value already on screen to the new value. The first complete snapshot, newly appearing rows and session switches are shown directly. This is display-only: statistics, pricing, controller behavior and history reads are unchanged. TPS, TTFT and Run Time are not tweened because their frequent refresh would keep a long animation permanently behind.
+
 ## [0.5.13] - 2026-11-28
 
 ### Changed

@@ -139,6 +139,7 @@ OpenCode **2.3.0 现已通过完整检查**，包含插件详情与原生 `/usag
 - 历史 `TPS` 用全树可计时 assistant 的 `Σ(Output + Reasoning)` 除以 `Σ(采用的时长)`（换算为秒）。有效的 `time.streamed − time.firstToken` 达到 100ms 时，单步时长与 OpenCode 原生页脚口径一致，显示值不带 `~`。它表示服务端观察到的交付跨度内吞吐，无法还原模型内部生成速度。Responses 集中交付、仅在 done 中返回的内容和传输缓冲会压缩交付时长；历史时间戳无法识别较长跨度内的集中交付。
 - 原生交付跨度不足一个 OpenCode 增量合并周期（100ms），或首 token 时间缺失／无效时，若 `time.streamed − time.created` 有效且至少为 100ms，则回退到整请求时长。它包含首批输出前的等待，表示有效请求吞吐。任一纳入的 step 使用回退时，历史平均值带 `~`。无法计时的 step 不贡献 TPS 的分子或分母；没有可用样本时隐藏 TPS。`time.completed` 可能包含工具结算，不用于回退。不做模型专属倍率或 TPS 硬限幅。
 - `TTFT` 在历史中优先使用原生 `time.firstToken − time.created`，流式过程中使用 `session.step.first-token`；缓冲后的 delta 不会覆盖原生时间。旧宿主回退到首个非空文本／推理／工具输入 delta，或可测的历史 reasoning／tool 创建时间；没有原生首 token 时间的纯文本历史无法恢复 TTFT。原生时间可在重新打开会话和实时观察过期后恢复。重试复用消息 ID 时替换上次尝试的样本。TTFT 仍是整棵树可测 step 的平均值，而 OpenCode 页脚取当前轮首个可测 step，多步／子代理场景不保证数值相同。
+- 侧边栏累计数字（`Steps`、`Input`、`Output`、`Reasoning`、`Cache Read`、`Cache Write`、`Total`、`Context` 已用／上限／百分比及 `Est. Cost`）会从屏幕上已有的值滚动到新值。首个完整快照、新出现的行及切换会话直接显示，最后一帧精确等于上报值。该效果只属于展示层，不改变统计、定价、控制器行为或历史读取。`TPS`、`TTFT` 和 `Run Time` 不做补间，因为它们每隔几百毫秒就刷新，180ms 的追赶到不了目标会一直滞后。
 - 首次读取失败显示 `Unavailable`；后续失败保留上次完整快照、标注 `Not updated` 并自动重试。
 
 ### 开发
