@@ -22,7 +22,7 @@ npm run test:smoke
 - lint 使用 ESLint Flat Config（`eslint.config.mjs`）及 JS／TypeScript 推荐规则，不负责格式化；`npm run lint:fix` 可自动修复支持的问题。忽略构建产物、依赖、临时目录和生成的价格快照；不启用 React 规则。ESLint 10 在 Node 22 分支要求 >=22.13（也支持 Node >=24），不改变插件运行时 Node >=22 的要求。
 - smoke 打包并隔离安装插件，使用 Python 3 终端、本地模拟提供商和 OpenCode 2 稳定版（最低 2.0.9）；未验证宿主只警告，仍执行实际检查。当前 SDK 的已验证宿主及边界见 `docs/verification.md`，旧 SDK 的验证结果不能自动继承。
 - 默认使用 PATH 中的 `opencode`；设置 `OPENCODE_BIN` 可为版本探测、服务端和 TUI 指定同一独立二进制。
-- `main` 上涉及 `package.json`、自动发布工作流或发布脚本的 Push 由 `.github/workflows/auto-release.yml` 处理，也可手动恢复当前未发布版本：比较版本、运行完整检查，再配置 bot Git 身份、创建 Tag／Release 并显式 dispatch `publish.yml`。不强制移动已有 Tag，不重复发布已有版本；版本未变但尚未发布时恢复原版本，价格专用提交仍由 `update-prices.yml` 自行创建 Release 和重试。
+- CI 为 Push／PR 构建一次 npm tarball，双宿主 smoke 共用它。可信 `main` CI 全部通过后，`auto-release.yml` 仅对版本递增或明确恢复检查发布状态，并传递准确 SHA 与 CI 产物 ID 给 `publish.yml`。续跑可复用相同 CI 运行或为原 SHA 重做 CI；npm 校验完成后才确认 Tag／Release，不移动已有 Tag。见 [`docs/releasing.md`](docs/releasing.md)。
 
 ## 代码导航
 
@@ -54,8 +54,8 @@ npm run test:smoke
 - 无法定价显示不可用，部分可定价标注 `partial`，明确免费显示 `$0.00`。估算不含网关加价、区域价、工具费和税费，不代表账单。
 - 用 models.dev LAB 目录验证 `canonical_model_id` 及精确身份；不按相似名称猜测。Free SKU 本身与付费 SKU 分开，参考估价只用已核实的精确关联；不同计费模式不混用标准价。精确别名与不同名的 LAB／Provider 关联放 `src/core/pricing/aliases.ts`。
 - 仅在快照生成时选价：原厂非零价 > OpenRouter > Vercel > Bedrock > LLM Gateway > 其他最低非零价 > 有效零价，再整条应用 `src/core/pricing/overrides.ts` 的已核实例外。每个标准模型或计费 SKU 只留一个来源，转售报价不是被转售模型的官方价。插件和构建不联网。
-- 每 4 小时的价格工作流在快照变化并验证后自动提交、升 patch，触发 `publish.yml` 通过 npm OIDC 发布；无变化不发布，结果以发布工作流和 registry 为准。本地可运行 `npm run prices:update` 并审阅差异。测试用固定夹具验证算法，不锁死 models.dev 动态费率。
-- 当前版本尚未在 npm 可见，且未打标签或有效标签属于手动发布时，价格任务须延期、写入摘要并跳过本轮更新，下次调度重查，不能接管手动发布。自动价格版本只重试已验证的原始价格专用标签；异常标签和 registry 故障须失败。
+- 每 4 小时的价格工作流在快照变化并检查差异后自动提交、升 patch，显式触发原提交的完整 CI，再复用统一的 npm OIDC 发布链路；无变化不发布，结果以发布工作流和 registry 为准。本地可运行 `npm run prices:update` 并审阅差异。测试用固定夹具验证算法，不锁死 models.dev 动态费率。
+- 当前手动版本尚未在 npm 可见时，价格任务须延期、写入摘要并跳过本轮更新，不能接管手动发布。自动价格版本只恢复原始价格专用提交，异常标签和 registry 故障须失败。
 
 ### Run Time
 

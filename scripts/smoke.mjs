@@ -37,8 +37,12 @@ console.log(`Smoke OpenCode: ${opencodeVersion} (${opencode})`);
 if (!host.verified) console.warn(`WARNING: OpenCode ${host.version} has not been verified with the current SDK; running compatibility checks. Verified hosts: ${verifiedOpenCodeVersions.join(", ")}`);
 const packageName = JSON.parse(await readFile(path.join(repo, "package.json"), "utf8")).name;
 
-const packed = JSON.parse(execFileSync("npm", ["pack", "--json", "--pack-destination", work], { cwd: repo, encoding: "utf8", env: npmEnv }));
-const files = packed[0].files.map(file => file.path);
+const tarball = process.env.SMOKE_PACKAGE
+  ? path.resolve(process.env.SMOKE_PACKAGE)
+  : path.join(work, JSON.parse(execFileSync("npm", ["pack", "--json", "--pack-destination", work], { cwd: repo, encoding: "utf8", env: npmEnv }))[0].filename);
+const files = execFileSync("tar", ["-tzf", tarball], { encoding: "utf8" }).trim().split("\n")
+  .filter(file => !file.endsWith("/")).map(file => file.replace(/^package\//, ""));
+const packageFile = path.basename(tarball);
 const expectedDist = (await readdir(path.join(repo, "src"), { recursive: true }))
   .filter(file => /\.tsx?$/.test(file) && !file.endsWith(".d.ts"))
   .flatMap(file => {
@@ -49,7 +53,7 @@ assert.deepEqual(files.filter(file => file.startsWith("dist/")).sort(), expected
 assert.ok(files.includes("index.js") && files.includes("tui.js") && files.includes("docs/pricing.md"));
 assert.ok(files.every(file => !file.startsWith("test/") && !file.startsWith("node_modules/")));
 await writeFile(path.join(installation, "package.json"), JSON.stringify({ private: true, type: "module" }));
-execFileSync("npm", ["install", path.join(work, packed[0].filename), "--no-audit", "--no-fund", "--prefer-offline"], { cwd: installation, env: npmEnv, stdio: "inherit", timeout: 120_000 });
+execFileSync("npm", ["install", tarball, "--no-audit", "--no-fund", "--prefer-offline"], { cwd: installation, env: npmEnv, stdio: "inherit", timeout: 120_000 });
 const plugin = path.join(installation, "node_modules", ...packageName.split("/"));
 const { createSource, loadSnapshot, uniqueMessages, viewedMessages } = await import(path.join(plugin, "dist/services/source.js"));
 const { contextUsage, summarize } = await import(path.join(plugin, "dist/core/usage.js"));
@@ -465,7 +469,7 @@ const run = async () => {
     const concentratedResponses = await verifyConcentratedResponses();
     await writeFile(path.join(work, "result.json"), JSON.stringify({
       version: host.version, binary: opencode, scope: "native-performance", root: root.id,
-      nativePerformance, concentratedResponses, package: packed[0].filename, files,
+      nativePerformance, concentratedResponses, package: packageFile, files,
     }, null, 2));
     return;
   }
@@ -1153,7 +1157,7 @@ const run = async () => {
   const firstTurnRuntime = { session: firstTurnTarget.id, firstInput: firstInput.time.created, deliveries: deliveries.map(input => input.id), beforeSynthetic, afterSynthetic, reopened: reopenedFirstTurn, focused: focusedFirstTurn, compact: compactFirstTurn, detailed: detailedFirstTurn, native: firstTurnNative };
   console.log("PASS: first-turn synthetic/tool continuations, new TUI restoration and terminal refocus retain elapsed runtime before the first idle");
 
-  await writeFile(path.join(work, "result.json"), JSON.stringify({ version: host.version, binary: opencode, root: root.id, child: child.id, switchTarget: switchTarget.id, officialTarget: officialTarget.id, total: tree.total, calls: treeCalls, cost: tree.cost, officialFallbackCost: officialSummary.cost, performance, nativePerformance, switchPerformance, responses: { session: responsesTarget.id, live: responsesLive, performance: responsesPerformance }, concentratedResponses, runtime: runtimeResults, firstTurnRuntime, performanceLifecycle: { sessions: waitingIDs, acceleratedAge: age, waitingTtft, activitySnapshots }, context: { used: 1270, limitBefore: 128000, limitAfter: 32000, percentAfter: "4.0" }, hostSemantics: { session: semanticsTarget.id, fork: fork.id, inheritedCopies: inherited.length, forkTotal: forkSummary.total, compactionStatus: compaction.status }, package: packed[0].filename, files }, null, 2));
+  await writeFile(path.join(work, "result.json"), JSON.stringify({ version: host.version, binary: opencode, root: root.id, child: child.id, switchTarget: switchTarget.id, officialTarget: officialTarget.id, total: tree.total, calls: treeCalls, cost: tree.cost, officialFallbackCost: officialSummary.cost, performance, nativePerformance, switchPerformance, responses: { session: responsesTarget.id, live: responsesLive, performance: responsesPerformance }, concentratedResponses, runtime: runtimeResults, firstTurnRuntime, performanceLifecycle: { sessions: waitingIDs, acceleratedAge: age, waitingTtft, activitySnapshots }, context: { used: 1270, limitBefore: 128000, limitAfter: 32000, percentAfter: "4.0" }, hostSemantics: { session: semanticsTarget.id, fork: fork.id, inheritedCopies: inherited.length, forkTotal: forkSummary.total, compactionStatus: compaction.status }, package: packageFile, files }, null, 2));
 };
 
 try {

@@ -1,3 +1,11 @@
+# CI 产物复用与发布恢复（2026-11-30）
+
+本地使用 Node.js 22.23.2／npm 10.9.8，lint、typecheck、312 项测试、构建、打包检查和 `git diff --check` 均通过。新流程只构建并打包一次；OpenCode 2.0.28 和 2.3.0 均使用同一个本地 tarball 通过完整冒烟（诊断目录 `token-usage-smoke-RKj2iX`、`token-usage-smoke-N337IC`）。仍使用隔离安装与本地模拟提供商。
+
+发布回归使用临时 Git 仓库与模拟 API，覆盖不可信或未成功的 CI、普通 Push、失败 job 重跑后的产物选择、丢失或串用产物、registry 内容不匹配、旧版本不覆盖 `latest`，以及 npm 已成功、GitHub Release 写入失败后恢复。四份 YAML 通过当前 GitHub Workflow schema 与 Bash 语法检查；actionlint 1.7.12 尚未识别已在 GitHub 文档和 schema 中定义的 `concurrency.queue`，仅忽略这一条诊断，其余检查通过。
+
+没有推送本次改动或触发远程工作流，没有修改版本或创建正式 Tag／GitHub Release。真实 GitHub 调度、npm Trusted Publishing/OIDC 和 provenance 写入仍未验证。
+
 # 侧边栏数字滚动动画的旧宿主兼容（2026-11-29）
 
 [GitHub Actions 46259528749](https://github.com/chenlongapps/opencode-token-usage/actions/runs/46259528749) 的 `smoke (2.0.28)` 在 `scripts/smoke.mjs:442` 报 `Timed out: empty sidebar`；同一提交的 `verify` 与 `smoke (2.3.0)` 通过。诊断产物 `smoke-2.0.28` 中，`final-0.txt` 只有宿主空会话界面，没有任何插件行；`plugins.json` 仍把 `opencode-token-usage` 标为 `active` 且 `features.tui` 为真，`server.log` 无异常。真实原因为 TUI 端模块未加载，而不是渲染帧或断言等待时间不足：

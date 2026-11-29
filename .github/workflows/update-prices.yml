@@ -30,10 +30,13 @@ jobs:
         with:
           node-version: '22'
           cache: npm
-      - run: npm ci
       - name: Check publication state (defer pending manual releases)
         id: previous
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: node scripts/release.mjs price-state
+      - if: steps.previous.outputs.retry != 'true' && steps.previous.outputs.deferred != 'true'
+        run: npm ci
       - name: Refresh model price snapshot
         if: steps.previous.outputs.retry != 'true' && steps.previous.outputs.deferred != 'true'
         run: npm run prices:update
@@ -47,44 +50,29 @@ jobs:
             echo "changed=true" >> "$GITHUB_OUTPUT"
           else
             echo "changed=false" >> "$GITHUB_OUTPUT"
-            echo "No price changes; skipping validation and release." >> "$GITHUB_STEP_SUMMARY"
+            echo "No price changes; skipping release." >> "$GITHUB_STEP_SUMMARY"
           fi
-      - if: steps.changes.outputs.changed == 'true'
-        run: npm run lint
-      - if: steps.changes.outputs.changed == 'true'
-        run: npm run typecheck
-      - if: steps.changes.outputs.changed == 'true'
-        run: npm test
-      - if: steps.changes.outputs.changed == 'true'
-        run: npm run build
-      - if: steps.changes.outputs.changed == 'true'
-        run: npm pack --dry-run
-      - name: Prepare and push the patch release
+      - name: Create and fast-forward main to the price patch
         if: steps.changes.outputs.changed == 'true'
         id: release
         run: |
           git config user.name 'github-actions[bot]'
           git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
           node scripts/release.mjs prepare-price
-      - name: Create the GitHub Release if needed
-        if: steps.previous.outputs.retry == 'true' || steps.changes.outputs.changed == 'true'
+      # GITHUB_TOKEN pushes do not trigger CI. Explicitly validate the pushed SHA.
+      - name: Request CI for the exact price commit
+        if: steps.changes.outputs.changed == 'true'
         env:
           GH_TOKEN: ${{ github.token }}
-          TAG: ${{ steps.previous.outputs.tag || steps.release.outputs.tag }}
+          SHA: ${{ steps.release.outputs.sha }}
         run: |
-          if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
-            echo "GitHub Release $TAG already exists."
-          else
-            gh release create "$TAG" --repo "$GITHUB_REPOSITORY" --verify-tag --title "$TAG" \
-              --notes 'Automatic official/reference model price snapshot update from models.dev. Lint, typecheck, tests, build, and pack validation passed before the version bump. Reviewed exceptions remain manually maintained.'
-          fi
-      # GITHUB_TOKEN-created releases do not trigger release workflows. Dispatch explicitly,
-      # on the immutable tag, so npm OIDC/provenance remains attached to publish.yml and that commit.
-      - name: Request npm publication (or retry the same version)
-        if: steps.previous.outputs.retry == 'true' || steps.changes.outputs.changed == 'true'
+          gh workflow run ci.yml --repo "$GITHUB_REPOSITORY" --ref main -f sha="$SHA"
+          echo "Requested CI for price commit $SHA; release requires successful CI." >> "$GITHUB_STEP_SUMMARY"
+      - name: Recover the original price release through CI
+        if: steps.previous.outputs.retry == 'true'
         env:
           GH_TOKEN: ${{ github.token }}
-          TAG: ${{ steps.previous.outputs.tag || steps.release.outputs.tag }}
+          SHA: ${{ steps.previous.outputs.sha }}
         run: |
-          gh workflow run publish.yml --repo "$GITHUB_REPOSITORY" --ref "$TAG"
-          echo "Requested npm publication for $TAG via publish.yml. Check that workflow for the final registry result." >> "$GITHUB_STEP_SUMMARY"
+          gh workflow run auto-release.yml --repo "$GITHUB_REPOSITORY" --ref main -f sha="$SHA"
+          echo "Requested release recovery for the original price commit $SHA." >> "$GITHUB_STEP_SUMMARY"

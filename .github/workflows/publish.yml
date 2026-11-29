@@ -1,46 +1,108 @@
 name: Publish to npm
+run-name: Publish CI ${{ inputs.ci_run_id }} / ${{ inputs.sha }}
 
 on:
-  release:
-    types: [published]
   workflow_dispatch:
+    inputs:
+      ci_run_id:
+        description: Successful CI run ID
+        type: string
+        required: true
+      ci_attempt:
+        description: Successful CI run attempt
+        type: string
+        required: true
+      artifact_id:
+        description: Immutable npm package artifact ID
+        type: string
+        required: true
+      sha:
+        description: Exact source commit of the CI package
+        type: string
+        required: true
 
-permissions:
-  contents: read
-  id-token: write
+permissions: {}
 
 concurrency:
   group: npm-publish
-  cancel-in-progress: false
+  queue: max
 
 jobs:
   publish:
-    if: github.repository == 'chenlongapps/opencode-token-usage'
+    if: github.repository == 'chenlongapps/opencode-token-usage' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     timeout-minutes: 20
+    permissions:
+      actions: read
+      contents: read
+      id-token: write
+    env:
+      CI_RUN_ID: ${{ inputs.ci_run_id }}
+      CI_ATTEMPT: ${{ inputs.ci_attempt }}
+      ARTIFACT_ID: ${{ inputs.artifact_id }}
+      RELEASE_SHA: ${{ inputs.sha }}
+    outputs:
+      verified: ${{ steps.registry.outputs.verified }}
+      integrity: ${{ steps.state.outputs.integrity }}
     steps:
       - uses: actions/checkout@v6
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Verify CI run, commit and artifact source
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: node scripts/release-ci.mjs authorize
+      - uses: actions/download-artifact@v8
+        with:
+          github-token: ${{ github.token }}
+          run-id: ${{ inputs.ci_run_id }}
+          artifact-ids: ${{ inputs.artifact_id }}
+          path: ${{ runner.temp }}/npm-package
+          digest-mismatch: error
+      - name: Verify the tarball and check npm and tag state
+        id: state
+        run: node scripts/release-ci.mjs publish-state
       - uses: actions/setup-node@v6
+        if: steps.state.outputs.publish == 'true'
         with:
           node-version: '24'
           registry-url: 'https://registry.npmjs.org'
           package-manager-cache: false
-      - run: npm install --global npm@^11.5.1
-      - run: npm ci
-      - name: Verify release tag
-        run: node scripts/release.mjs verify-tag
-      - run: npm run lint
-      - run: npm run typecheck
-      - run: npm test
-      - id: registry
-        name: Check whether this version is already published
-        run: node scripts/release.mjs publish-state
-      - if: steps.registry.outputs.published != 'true'
-        run: npm publish
-      - name: Wait for npm registry visibility
+      - if: steps.state.outputs.publish == 'true'
+        run: npm install --global 'npm@^11.5.1' --ignore-scripts
+      - name: Publish the CI tarball with npm Trusted Publishing
+        if: steps.state.outputs.publish == 'true'
+        # Publish from outside the checkout; do not run project or package scripts.
+        working-directory: ${{ runner.temp }}
+        run: >-
+          npm publish "$RUNNER_TEMP/npm-package/package.tgz" --ignore-scripts
+          --registry https://registry.npmjs.org/ --access public --tag latest --provenance
+      - name: Verify registry visibility and package integrity
+        id: registry
+        if: steps.state.outputs.superseded != 'true'
         timeout-minutes: 11
         env:
-          EXPECT_LATEST: ${{ steps.registry.outputs.published != 'true' }}
-          NPM_VERIFY_TIMEOUT_MS: '600000'
-          NPM_VERIFY_INTERVAL_MS: '10000'
-        run: node scripts/release.mjs verify-published
+          EXPECT_LATEST: ${{ steps.state.outputs.publish }}
+          INTEGRITY: ${{ steps.state.outputs.integrity }}
+        run: node scripts/release-ci.mjs verify-published
+
+  finalize:
+    needs: publish
+    if: needs.publish.outputs.verified == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 0
+      - name: Confirm the tag and GitHub Release after npm verification
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_SHA: ${{ inputs.sha }}
+          INTEGRITY: ${{ needs.publish.outputs.integrity }}
+        run: node scripts/release-ci.mjs finalize

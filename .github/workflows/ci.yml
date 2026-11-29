@@ -1,18 +1,55 @@
 name: CI
+run-name: CI / ${{ inputs.sha || github.sha }}
 
 on:
   push:
     branches: [main]
   pull_request:
+  workflow_dispatch:
+    inputs:
+      sha:
+        description: Exact main commit to verify for release or recovery
+        type: string
+        required: true
+
+concurrency:
+  # Only superseded PR runs can be discarded. Each push can carry a version bump.
+  group: ci-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 permissions:
   contents: read
 
 jobs:
   verify:
+    if: github.event_name != 'workflow_dispatch' || github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
+    outputs:
+      sha: ${{ steps.source.outputs.sha }}
+      artifact-id: ${{ steps.upload.outputs.artifact-id }}
     steps:
       - uses: actions/checkout@v6
+        with:
+          fetch-depth: ${{ github.event_name == 'pull_request' && 1 || 0 }}
+          persist-credentials: false
+      - name: Select the exact source commit
+        id: source
+        env:
+          REQUESTED_SHA: ${{ inputs.sha }}
+        shell: bash
+        run: |
+          sha="$GITHUB_SHA"
+          if [[ "$GITHUB_EVENT_NAME" == workflow_dispatch ]]; then
+            sha="$REQUESTED_SHA"
+            if [[ "$GITHUB_REF" != refs/heads/main || ! "$sha" =~ ^[0-9a-f]{40}$ ]] ||
+               ! git rev-list --first-parent "$GITHUB_SHA" | grep -Fx "$sha" >/dev/null; then
+              echo "::error::The requested SHA must already be in main's first-parent history."
+              exit 1
+            fi
+            git checkout --detach "$sha"
+          fi
+          test "$(git rev-parse HEAD)" = "$sha"
+          echo "sha=$sha" >> "$GITHUB_OUTPUT"
       - uses: actions/setup-node@v6
         with:
           node-version: '22'
@@ -22,9 +59,23 @@ jobs:
       - run: npm run typecheck
       - run: npm test
       - run: npm run build
-      - run: npm pack --dry-run
+      - name: Pack once for both smoke jobs and publication
+        id: pack
+        env:
+          BEFORE_SHA: ${{ github.event.before }}
+          PACKAGE_DIR: ${{ runner.temp }}/npm-package
+        run: node scripts/release-ci.mjs pack
+      - uses: actions/upload-artifact@v6
+        id: upload
+        with:
+          name: npm-package-${{ github.run_attempt }}-${{ steps.pack.outputs.kind }}
+          path: ${{ runner.temp }}/npm-package/
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 30
 
   smoke:
+    needs: verify
     runs-on: ubuntu-latest
     timeout-minutes: 20
     strategy:
@@ -33,6 +84,9 @@ jobs:
         opencode: ['2.0.28', '2.3.0']
     steps:
       - uses: actions/checkout@v6
+        with:
+          ref: ${{ needs.verify.outputs.sha }}
+          persist-credentials: false
       - uses: actions/setup-node@v6
         with:
           node-version: '22'
@@ -41,6 +95,10 @@ jobs:
         with:
           python-version: '3.x'
       - run: npm ci
+      - uses: actions/download-artifact@v8
+        with:
+          artifact-ids: ${{ needs.verify.outputs.artifact-id }}
+          path: ${{ runner.temp }}/npm-package
       - name: Install the pinned OpenCode host
         env:
           OPENCODE_VERSION: ${{ matrix.opencode }}
@@ -50,12 +108,13 @@ jobs:
           OPENCODE_BIN: ${{ runner.temp }}/smoke-host/node_modules/@opencode/cli-linux-x64/bin/opencode
           TMPDIR: ${{ runner.temp }}
           npm_config_cache: ${{ runner.temp }}/smoke-npm-cache
+          SMOKE_PACKAGE: ${{ runner.temp }}/npm-package/package.tgz
         run: npm run test:smoke
       - name: Upload smoke diagnostics
         if: always()
         uses: actions/upload-artifact@v6
         with:
-          name: smoke-${{ matrix.opencode }}
+          name: smoke-${{ matrix.opencode }}-${{ github.run_attempt }}
           path: |
             ${{ runner.temp }}/token-usage-smoke-*/*.json
             ${{ runner.temp }}/token-usage-smoke-*/*.txt
