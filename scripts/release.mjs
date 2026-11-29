@@ -63,6 +63,138 @@ async function packageInfo(cwd) {
 const git = (cwd, ...args) => execFileSync("git", args, { cwd, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] }).trimEnd();
 const lines = value => value ? value.split("\n").sort() : [];
 const sameFiles = (actual, expected) => JSON.stringify(actual) === JSON.stringify([...expected].sort());
+const zeroSha = /^0{40}$/;
+
+/** Read a version from a commit; the all-zero before SHA means a new branch. */
+function commitVersion(cwd, revision, label = "previous commit") {
+  if (!revision || zeroSha.test(revision)) return undefined;
+  try {
+    const pkg = JSON.parse(git(cwd, "show", `${revision}:package.json`));
+    versionParts(pkg.version);
+    return pkg.version;
+  } catch (error) {
+    throw new Error(`Cannot read a stable package.json version at ${label} ${revision}; fetch full history and retry`, { cause: error });
+  }
+}
+
+function assertCheckedOut(cwd, revision) {
+  if (!revision) return;
+  const head = git(cwd, "rev-parse", "HEAD");
+  if (head !== revision) throw new Error(`Checked-out commit ${head} does not match pushed commit ${revision}`);
+}
+
+function localTagCommit(cwd, tag) {
+  if (!git(cwd, "tag", "--list", tag)) return undefined;
+  return git(cwd, "rev-parse", `refs/tags/${tag}^{commit}`);
+}
+
+/** Annotated tags need the peeled ^{} line; lightweight tags already point at the commit. */
+function remoteTagCommit(cwd, tag) {
+  const output = git(cwd, "ls-remote", "--tags", "origin", `refs/tags/${tag}`, `refs/tags/${tag}^{}`);
+  const refs = new Map(output ? output.split("\n").map(line => line.split("\t").reverse()) : []);
+  return refs.get(`refs/tags/${tag}^{}`) ?? refs.get(`refs/tags/${tag}`);
+}
+
+/** A newer version on main supersedes this run; unrelated commits do not. */
+function assertCurrentMain(cwd, target, version) {
+  git(cwd, "fetch", "--quiet", "origin", "main");
+  const main = git(cwd, "rev-parse", "FETCH_HEAD");
+  if (main === target) return;
+  const mainVersion = commitVersion(cwd, main, "origin/main");
+  if (mainVersion !== version) {
+    throw new Error(`origin/main advanced to ${main} with version ${mainVersion}; ${version} is no longer current. Rerun the workflow on the latest push`);
+  }
+}
+
+/** Only a tag created by this workflow may skip repeated validation on rerun. */
+function isAutoReleaseTag(cwd, tag) {
+  try {
+    return git(cwd, "for-each-ref", "--format=%(contents)", `refs/tags/${tag}`).startsWith(`auto-release ${tag}`);
+  } catch {
+    return false;
+  }
+}
+
+/** Price automation owns its own tag, Release and publication retries. */
+function isPriceReleaseCommit(cwd, revision, version) {
+  try {
+    if (git(cwd, "log", "-1", "--format=%s", revision) !== commitMessage(`v${version}`)) return false;
+    const files = lines(git(cwd, "diff-tree", "--no-commit-id", "--name-only", "-r", revision));
+    return sameFiles(files, PRICE_RELEASE_FILES);
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Detect an intentional version bump between the pushed commits.
+ * Missing npm versions alone are not enough: registry faults must abort.
+ */
+export async function autoReleaseState({ cwd = process.cwd(), before, after, fetcher = fetch } = {}) {
+  assertCheckedOut(cwd, after);
+  const pkg = await packageInfo(cwd);
+  const previous = commitVersion(cwd, before);
+  if (previous === undefined) {
+    return { release: false, version: pkg.version, reason: "The previous push has no package.json version (new branch); nothing to release." };
+  }
+  if (previous === pkg.version) {
+    return { release: false, version: pkg.version, previous, reason: `package.json version ${pkg.version} is unchanged; skipping release.` };
+  }
+  assertNewer(pkg.version, previous);
+
+  const tag = `v${pkg.version}`, target = after ?? git(cwd, "rev-parse", "HEAD");
+  const localTag = localTagCommit(cwd, tag);
+  if (localTag && localTag !== target) {
+    throw new Error(`Tag ${tag} already points to ${localTag}, not ${target}; refusing to move it`);
+  }
+  if (isPriceReleaseCommit(cwd, target, pkg.version)) {
+    return {
+      release: false, version: pkg.version, previous, tag, tagged: localTag !== undefined, automation: "price",
+      reason: `${tag} is an automatic price release owned by update-prices.yml; skipping duplicate validation and publication.`,
+    };
+  }
+
+  const published = !!await registryVersion(pkg.name, pkg.version, fetcher);
+  const tagged = localTag !== undefined && isAutoReleaseTag(cwd, tag);
+  if (published) {
+    return {
+      release: false, version: pkg.version, previous, tag, tagged, published: true,
+      reason: `${pkg.name}@${pkg.version} is already published on npm; skipping release.`,
+    };
+  }
+  assertNewer(pkg.version, await registryVersion(pkg.name, "latest", fetcher));
+  return {
+    release: true, version: pkg.version, previous, tag, tagged, published: false,
+    reason: tagged
+      ? `Resuming the existing tag ${tag} after validation.`
+      : localTag
+        ? `Detected ${previous} -> ${pkg.version}; existing tag ${tag} will be reused after validation.`
+        : `Detected ${previous} -> ${pkg.version}; validating before tagging.`,
+  };
+}
+
+/** Push the tag only after validation and confirm main has not moved to a newer version. */
+export async function prepareAutoRelease({ cwd = process.cwd(), before, after, fetcher = fetch } = {}) {
+  const state = await autoReleaseState({ cwd, before, after, fetcher });
+  if (!state.release) return state;
+  const target = after ?? git(cwd, "rev-parse", "HEAD");
+  const localTag = localTagCommit(cwd, state.tag), remoteTag = remoteTagCommit(cwd, state.tag);
+  if (localTag && localTag !== target) throw new Error(`Tag ${state.tag} already points to ${localTag}, not ${target}; refusing to move it`);
+  if (remoteTag && remoteTag !== target) throw new Error(`Remote tag ${state.tag} already points to ${remoteTag}, not ${target}; refusing to move it`);
+  // An existing tag was already validated before main could advance. Without one,
+  // tolerate unrelated later commits but never tag a version superseded on main.
+  if (!localTag && !remoteTag) assertCurrentMain(cwd, target, state.version);
+
+  if (!localTag) git(cwd, "tag", "-a", state.tag, "-m", `auto-release ${state.tag}`);
+  const created = remoteTag === undefined;
+  if (created) git(cwd, "push", "origin", `refs/tags/${state.tag}`);
+  return {
+    release: true, version: state.version, previous: state.previous, tag: state.tag, created,
+    reason: created
+      ? `Created and pushed annotated tag ${state.tag} at ${target}.`
+      : `Tag ${state.tag} already exists at ${target}; reusing it without moving it.`,
+  };
+}
 
 /** Defer manual publication; retry only a tagged, price-only automation commit. */
 export async function priceReleaseState({ cwd = process.cwd(), fetcher = fetch } = {}) {
@@ -178,6 +310,28 @@ async function output(values) {
 
 async function main() {
   switch (process.argv[2]) {
+    case "auto-release-state": {
+      try {
+        const state = await autoReleaseState({ before: process.env.BEFORE_SHA, after: process.env.AFTER_SHA });
+        await output(state);
+        if (process.env.GITHUB_STEP_SUMMARY) await appendFile(process.env.GITHUB_STEP_SUMMARY, `${state.reason}\n`);
+      } catch (error) {
+        if (process.env.GITHUB_STEP_SUMMARY) await appendFile(process.env.GITHUB_STEP_SUMMARY, `Auto release detection failed: ${error.message}\n`);
+        throw error;
+      }
+      break;
+    }
+    case "prepare-auto-release": {
+      try {
+        const state = await prepareAutoRelease({ before: process.env.BEFORE_SHA, after: process.env.AFTER_SHA });
+        await output(state);
+        if (process.env.GITHUB_STEP_SUMMARY) await appendFile(process.env.GITHUB_STEP_SUMMARY, `${state.reason}\n`);
+      } catch (error) {
+        if (process.env.GITHUB_STEP_SUMMARY) await appendFile(process.env.GITHUB_STEP_SUMMARY, `Auto release preparation failed: ${error.message}\n`);
+        throw error;
+      }
+      break;
+    }
     case "price-state": {
       const state = await priceReleaseState();
       await output(state);
@@ -210,7 +364,7 @@ async function main() {
       if (process.env.GITHUB_STEP_SUMMARY) await appendFile(process.env.GITHUB_STEP_SUMMARY, `${message}\n`);
       break;
     }
-    default: throw new Error("Expected price-state, prepare-price, verify-tag, publish-state, or verify-published");
+    default: throw new Error("Expected price-state, prepare-price, auto-release-state, prepare-auto-release, verify-tag, publish-state, or verify-published");
   }
 }
 

@@ -1,0 +1,104 @@
+name: Auto release
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - package.json
+
+permissions:
+  contents: write
+  actions: write
+
+concurrency:
+  group: auto-release-main
+  cancel-in-progress: false
+
+jobs:
+  release:
+    if: github.repository == 'chenlongapps/opencode-token-usage'
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v6
+        with:
+          node-version: '22'
+          cache: npm
+      - name: Detect package.json version change
+        id: version
+        env:
+          BEFORE_SHA: ${{ github.event.before }}
+          AFTER_SHA: ${{ github.sha }}
+        run: node scripts/release.mjs auto-release-state
+
+      - name: Install dependencies
+        if: steps.version.outputs.release == 'true' && steps.version.outputs.tagged != 'true'
+        run: npm ci
+      - name: Lint
+        if: steps.version.outputs.release == 'true' && steps.version.outputs.tagged != 'true'
+        run: npm run lint
+      - name: Typecheck
+        if: steps.version.outputs.release == 'true' && steps.version.outputs.tagged != 'true'
+        run: npm run typecheck
+      - name: Test
+        if: steps.version.outputs.release == 'true' && steps.version.outputs.tagged != 'true'
+        run: npm test
+      - name: Build
+        if: steps.version.outputs.release == 'true' && steps.version.outputs.tagged != 'true'
+        run: npm run build
+      - name: Validate the package contents
+        if: steps.version.outputs.release == 'true' && steps.version.outputs.tagged != 'true'
+        run: npm pack --dry-run
+
+      - uses: actions/setup-python@v6
+        if: steps.version.outputs.release == 'true' && steps.version.outputs.tagged != 'true'
+        with:
+          python-version: '3.x'
+      - name: Install the pinned OpenCode host
+        if: steps.version.outputs.release == 'true' && steps.version.outputs.tagged != 'true'
+        env:
+          OPENCODE_VERSION: '2.3.0'
+        run: npm install --prefix "$RUNNER_TEMP/release-smoke-host" --no-audit --no-fund --ignore-scripts "@opencode/cli-linux-x64@$OPENCODE_VERSION"
+      - name: Run the packaged smoke suite
+        if: steps.version.outputs.release == 'true' && steps.version.outputs.tagged != 'true'
+        env:
+          OPENCODE_BIN: ${{ runner.temp }}/release-smoke-host/node_modules/@opencode/cli-linux-x64/bin/opencode
+          TMPDIR: ${{ runner.temp }}
+          npm_config_cache: ${{ runner.temp }}/release-smoke-npm-cache
+        run: npm run test:smoke
+
+      - name: Create and push the release tag
+        id: tag
+        if: steps.version.outputs.release == 'true'
+        env:
+          BEFORE_SHA: ${{ github.event.before }}
+          AFTER_SHA: ${{ github.sha }}
+        run: node scripts/release.mjs prepare-auto-release
+
+      - name: Create the GitHub Release
+        if: steps.tag.outputs.release == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ steps.tag.outputs.tag }}
+        run: |
+          if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            echo "GitHub Release $TAG already exists; leaving it unchanged." >> "$GITHUB_STEP_SUMMARY"
+          else
+            gh release create "$TAG" --repo "$GITHUB_REPOSITORY" --verify-tag --generate-notes --title "$TAG"
+            echo "Created GitHub Release $TAG with generated notes." >> "$GITHUB_STEP_SUMMARY"
+          fi
+
+      # GITHUB_TOKEN-created tags and releases do not trigger another workflow.
+      # Dispatch publish.yml explicitly on the immutable tag so npm OIDC/provenance
+      # stays attached to publish.yml and the validated commit.
+      - name: Publish via publish.yml
+        if: steps.tag.outputs.release == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ steps.tag.outputs.tag }}
+        run: |
+          gh workflow run publish.yml --repo "$GITHUB_REPOSITORY" --ref "$TAG"
+          echo "Requested npm publication for $TAG via publish.yml. Check that workflow for the final registry result." >> "$GITHUB_STEP_SUMMARY"
