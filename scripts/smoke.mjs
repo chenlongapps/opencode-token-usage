@@ -59,7 +59,7 @@ const { createSource, loadSnapshot, uniqueMessages, viewedMessages } = await imp
 const { contextUsage, summarize } = await import(path.join(plugin, "dist/core/usage.js"));
 const { formatDuration, formatTps } = await import(path.join(plugin, "dist/ui/presentation.js"));
 const { ContextSourceRpc } = await import(path.join(plugin, "dist/services/context/context-rpc.js"));
-const { historicalPerformance } = await import(path.join(plugin, "dist/core/performance.js"));
+const { historicalPerformance, reasoningVisibility } = await import(path.join(plugin, "dist/core/performance.js"));
 const { PerformanceMonitor } = await import(path.join(plugin, "dist/services/performance-monitor.js"));
 const { prepareRuntime, summarizeRuntime } = await import(path.join(plugin, "dist/core/runtime.js"));
 
@@ -339,7 +339,15 @@ const verifyNativePerformance = async (snapshot, tui, sessionID) => {
   }
   const time = firstAssistant.time;
   const ttft = time.firstToken - time.created;
-  const tps = (firstAssistant.tokens.output + firstAssistant.tokens.reasoning) / ((time.streamed - time.firstToken) / 1_000);
+  const generated = firstAssistant.tokens.output + firstAssistant.tokens.reasoning;
+  const deliveryTps = generated / ((time.streamed - time.firstToken) / 1_000);
+  const requestTps = generated / ((time.streamed - time.created) / 1_000);
+  const reasoning = firstAssistant.content ?? [];
+  const fullReasoning = reasoning.some(part => part.type === "reasoning" && part.text
+    && reasoningVisibility(part.native) === "full");
+  const hasReasoningText = reasoning.some(part => part.type === "reasoning" && part.text);
+  const hiddenReasoning = !fullReasoning && (hasReasoningText || firstAssistant.tokens.reasoning > 0);
+  const tps = hiddenReasoning ? requestTps : deliveryTps;
   assert.deepEqual(historicalPerformance(uniqueMessages(snapshot)), { tps, ttft },
     "packed history calculation matches the independent native formula");
   const capturedFirst = streamEvents.find(event => event.type === "session.step.first-token" && event.data.assistantMessageID === firstAssistant.id);
@@ -353,15 +361,15 @@ const verifyNativePerformance = async (snapshot, tui, sessionID) => {
   } finally { replay.dispose(); }
   const matchesPerformance = screen => new RegExp(`TTFT\\s+${(ttft / 1_000).toFixed(1).replace(".", "\\.")}s`).test(screen)
     && tpsRow(screen, `${tps.toFixed(1)} tok/s`)
-    && screen.includes(`· ${tps.toFixed(1)} tok/s`)
+    && screen.includes(`· ${deliveryTps.toFixed(1)} tok/s`)
     // The 2.4 native TUI footer no longer renders TTFT; the event and plugin checks still apply.
     && (Number(host.version.split(".")[1]) > 3 || screen.includes(`${formatDuration(ttft)} ttft`));
-  await wait(() => matchesPerformance(tui.screen()), "native footer and plugin first-token metrics agree");
+  await wait(() => matchesPerformance(tui.screen()), "native footer delivery rate and plugin effective rate agree on timing");
   const reopened = openTui(sessionID);
   await wait(() => matchesPerformance(reopened.screen()), "new TUI restores native TTFT from text-only history");
   await reopened.save("05-native-performance-reopened");
   reopened.process.kill("SIGTERM");
-  console.log("PASS: native first-token events/history match the footer, exclude delta buffering and survive reopening");
+  console.log("PASS: native first-token timing agrees with the footer, hidden-reasoning history uses the effective request rate, and reopening restores it");
   return { ttft, tps, deltaDelay: capturedDelta.created - time.firstToken };
 };
 
