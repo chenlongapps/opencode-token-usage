@@ -45,9 +45,9 @@ export interface UsageMessage {
 
 export type UsageContent =
   | { type: "text"; text: string }
-  | { type: "reasoning"; text: string; time?: { created: number; completed?: number } }
+  | { type: "reasoning"; text: string; native?: Readonly<Record<string, unknown>>; time?: { created: number; completed?: number } }
   | { type: "tool"; time: { created: number; ran?: number; completed?: number } }
-  | { type: string; text?: string; time?: { created: number; completed?: number } };
+  | { type: string; text?: string; native?: Readonly<Record<string, unknown>>; time?: { created: number; completed?: number } };
 
 export type CostStatus = "empty" | "complete" | "partial" | "unavailable";
 

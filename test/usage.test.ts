@@ -20,6 +20,7 @@ test("TPS formats tiny positive values without inventing zero or marking history
   assert.equal(formatTps({ tps: 1 / 3, tpsEstimated: true }), "~0.3 tok/s");
   assert.equal(formatTps({ tps: 0.1, tpsEstimated: true }), "~0.1 tok/s");
   assert.equal(formatTps({ tps: 0.099, tpsEstimated: true }), "~<0.1 tok/s");
+  assert.equal(formatTps({ tps: 42.5 }), "42.5 tok/s", "completed history is a final value");
   assert.equal(formatTps({ tps: 0.04 }), "<0.1 tok/s");
   assert.equal(formatTps({ tps: NaN }), undefined);
   assert.deepEqual(usageRows(undefined, undefined, { tps: 0.04, tpsEstimated: true }).at(-1), ["TPS", "~<0.1 tok/s"]);

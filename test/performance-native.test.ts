@@ -41,22 +41,24 @@ test("native history wins over buffered observations and survives reopening", ()
 test("tree averages weight measured and estimated history by their spans, and TTFT by measurable steps", () => {
   const messages: UsageMessage[] = [
     { id: "a", type: "assistant", time: { created: 0, firstToken: 1_000, streamed: 2_000 }, tokens: { output: 100 } },
-    { id: "b", type: "assistant", time: { created: 0, firstToken: 2_000, streamed: 4_000 }, tokens: { output: 20, reasoning: 80 } },
+    { id: "b", type: "assistant", time: { created: 0, firstToken: 2_000, streamed: 4_000 },
+      tokens: { output: 20, reasoning: 80 },
+      content: [{ type: "reasoning", text: "thinking", native: { reasoningField: "reasoning_content" } }] },
     { id: "legacy", type: "assistant", time: { created: 0, streamed: 1_000 }, tokens: { output: 20 } },
     { ...greeting, id: "compaction", type: "compaction" },
   ];
-  assert.deepEqual(historicalPerformance(messages), { tps: 55, tpsEstimated: true, ttft: 1_500 });
+  assert.deepEqual(historicalPerformance(messages), { tps: 55, ttft: 1_500 });
   assert.deepEqual(historicalPerformance([...messages, concentrated, {
     id: "unmeasurable", type: "assistant", time: { created: 1_000, streamed: 1_020 }, tokens: { output: 5_000 },
-  }]), { tps: 335 / 8.828, tpsEstimated: true, ttft: 2_600 });
+  }]), { tps: 335 / 8.828, ttft: 2_600 });
 });
 
-test("invalid or missing first-token clocks fall back to an estimated request rate", () => {
+test("invalid or missing first-token clocks fall back to a completed request rate", () => {
   for (const firstToken of [undefined, NaN, Infinity, -1, 999, 2_001]) {
     const message: UsageMessage = { id: "a", type: "assistant",
       time: { created: 1_000, ...(firstToken === undefined ? {} : { firstToken }), streamed: 2_000, completed: 2_100 },
       tokens: { output: 10 } };
-    assert.deepEqual(historicalPerformance([message]), { tps: 10, tpsEstimated: true });
+    assert.deepEqual(historicalPerformance([message]), { tps: 10 });
   }
   assert.deepEqual(historicalPerformance([{ id: "a", type: "assistant",
     time: { created: 1_000, firstToken: 1_000, streamed: 2_000 }, tokens: { output: 10 } }]), { tps: 10, ttft: 0 });
@@ -65,17 +67,17 @@ test("invalid or missing first-token clocks fall back to an estimated request ra
 test("a 28 ms historical delivery uses request throughput and leaves tokens and TTFT intact", () => {
   assert.equal((115 / 0.028).toFixed(1), "4107.1");
   const performance = historicalPerformance([concentrated]);
-  assert.deepEqual(performance, { tps: 115 / 4.828, tpsEstimated: true, ttft: 4_800 });
+  assert.deepEqual(performance, { tps: 115 / 4.828, ttft: 4_800 });
   const usage = summarize([concentrated]);
   assert.equal(usage.total, 115);
-  assert.deepEqual(usageRows(usage, undefined, performance).slice(-2), [["TPS", "~23.8 tok/s"], ["TTFT", "4.8s"]]);
+  assert.deepEqual(usageRows(usage, undefined, performance).slice(-2), [["TPS", "23.8 tok/s"], ["TTFT", "4.8s"]]);
 });
 
-test("a zero or sub-100 ms native span is an estimate when the request has usable timing", () => {
+test("a zero or sub-100 ms native span uses the completed request rate", () => {
   for (const span of [0, 99]) {
     assert.deepEqual(historicalPerformance([{ ...concentrated,
       time: { created: 1_000, firstToken: 5_800, streamed: 5_800 + span },
-    }]), { tps: 115 / ((4_800 + span) / 1_000), tpsEstimated: true, ttft: 4_800 });
+    }]), { tps: 115 / ((4_800 + span) / 1_000), ttft: 4_800 });
   }
 });
 

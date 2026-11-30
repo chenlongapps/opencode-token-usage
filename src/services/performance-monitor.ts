@@ -1,8 +1,10 @@
 import {
   estimateSlow, estimatedLiveTps, FAST_MIN_BYTES, LIVE_SAMPLE_MS, LIVE_WINDOW_MS,
-  performanceWithObservations, preparePerformance, smoothLiveTps, SLOW_WINDOW_MS,
+  performanceWithObservations, preparePerformance, reasoningVisibility, smoothLiveTps, SLOW_WINDOW_MS,
 } from "../core/performance.js";
-import type { FirstTokenObservation, PerformanceSummary, PreparedPerformance, StreamSample } from "../core/performance.js";
+import type {
+  FirstTokenObservation, PerformanceSummary, PreparedPerformance, ReasoningVisibility, StreamSample,
+} from "../core/performance.js";
 import type { UsageMessage } from "../core/types.js";
 
 export interface PerformanceEvent {
@@ -39,6 +41,8 @@ interface ActiveStep {
   slowQuiet?: number;
   /** A known tool/retry boundary, not a step ending or a TTFT cutoff. */
   sampleBoundary?: number;
+  /** Provider metadata for the currently open reasoning fragment. */
+  reasoning?: ReasoningVisibility;
   live?: { tps: number; duration: number; expiresAt: number };
   smoothedAt?: number;
   events: Set<string>;
@@ -335,6 +339,7 @@ export class PerformanceMonitor {
       sessionID?: unknown;
       started?: unknown;
       delta?: unknown;
+      native?: unknown;
       status?: { type?: unknown };
     };
     const sessionID = typeof data.sessionID === "string" ? data.sessionID : undefined;
@@ -394,6 +399,16 @@ export class PerformanceMonitor {
 
     const step = this.active.get(key);
     if (!step) return false;
+    if (event.type === "session.reasoning.started") {
+      if (!finite(event.created) || event.created < step.started) return false;
+      if (step.finishedAt !== undefined && !step.inactive) return false;
+      // A summary stream is not evidence of the model's token generation speed.
+      // Classify it before the first batched reasoning delta arrives.
+      step.reasoning = reasoningVisibility(data.native) ?? "full";
+      this.touch(step, event.created);
+      this.scheduleCleanup();
+      return false;
+    }
     if (event.type === "session.step.first-token") {
       if (step.nativeFirst || !finite(event.created) || event.created < step.started) return false;
       if (step.streamed !== undefined && event.created > step.streamed) return false;
@@ -460,8 +475,13 @@ export class PerformanceMonitor {
       this.scheduleCleanup();
     }
     const sampleBytes = utf8.encode(data.delta).byteLength;
-    step.bytes += sampleBytes;
-    if (step.sampleBoundary === undefined || event.created >= step.sampleBoundary) this.recordDelta(step, event.created, sampleBytes);
+    // Reasoning summaries carry only intermittent provider-provided headings,
+    // not generated tokens. They must not seed or advance TPS evidence, but the
+    // rest of the step (TTFT, activity, retention) still observes the delivery.
+    if (event.type !== "session.reasoning.delta" || step.reasoning !== "summary") {
+      step.bytes += sampleBytes;
+      if (step.sampleBoundary === undefined || event.created >= step.sampleBoundary) this.recordDelta(step, event.created, sampleBytes);
+    }
     step.last = Math.max(step.last ?? event.created, event.created);
     if (step.first === undefined) {
       step.first = event.created;

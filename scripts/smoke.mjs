@@ -395,20 +395,20 @@ const verifyConcentratedResponses = async () => {
     const nativeTps = 115 / (span / 1_000);
     const requestTps = 115 / ((time.streamed - time.created) / 1_000);
     const performance = historicalPerformance(uniqueMessages(snapshot));
-    assert.deepEqual(performance, { tps: requestTps, tpsEstimated: true, ttft });
+    assert.deepEqual(performance, { tps: requestTps, ttft });
     const matches = screen => screen.includes(`· ${nativeTps.toFixed(1)} tok/s`)
-      && tpsRow(screen, `~${requestTps.toFixed(1)} tok/s`)
+      && tpsRow(screen, `${requestTps.toFixed(1)} tok/s`)
       && new RegExp(`TTFT\\s+${(ttft / 1_000).toFixed(1).replace(".", "\\.")}s`).test(screen);
-    await wait(() => matches(tui.screen()), `${mode} native footer and estimated plugin TPS`);
+    await wait(() => matches(tui.screen()), `${mode} native footer and completed plugin TPS`);
     await tui.save(`11-responses-history-${mode.toLowerCase()}`);
     tui.process.kill("SIGTERM");
     if (mode === "DONE") {
       const reopened = openTui(session.id);
-      await wait(() => matches(reopened.screen()), "done-only TPS estimate survives reopening");
+      await wait(() => matches(reopened.screen()), "done-only TPS survives reopening");
       reopened.process.kill("SIGTERM");
     }
     timings[mode] = { session: session.id, time, span, nativeTps, performance };
-    console.log(`PASS: Responses ${mode}: ${span}ms delivery span; native ${nativeTps.toFixed(1)} tok/s, plugin ~${requestTps.toFixed(1)} tok/s`);
+    console.log(`PASS: Responses ${mode}: ${span}ms delivery span; native ${nativeTps.toFixed(1)} tok/s, plugin ${requestTps.toFixed(1)} tok/s`);
   }
   return timings;
 };

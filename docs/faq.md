@@ -14,7 +14,7 @@ With **opencode-token-usage** installed, check **Est. Cost** in the sidebar or o
 
 ## How to monitor TPS and TTFT in OpenCode?
 
-The **Token Usage** panel shows tokens per second (**TPS**) and average time to first token (**TTFT**) when measurable data is available. TPS without `~` uses reported output plus reasoning tokens and recorded timing across valid assistant samples in the session tree. During streaming, a recent observable-delivery estimate marked with `~` takes precedence once enough data is available; otherwise it falls back to historical TPS or hides the row if unavailable. Live and historical TPS use different timing definitions. See the [README's metrics and limits](../README.md#metrics).
+The **Token Usage** panel shows tokens per second (**TPS**) and average time to first token (**TTFT**) when measurable data is available. TPS without `~` uses reported output plus reasoning tokens and recorded timing across valid assistant samples in the session tree. During streaming, a recent observable-delivery estimate marked with `~` takes precedence once enough data is available; it counts visible text, full reasoning traces and tool input, while provider-declared reasoning summaries are excluded. Otherwise it falls back to historical TPS or hides the row if unavailable. Live and historical TPS use different timing definitions. See the [README's metrics and limits](../README.md#metrics).
 
 ## How to track subagent token usage?
 
@@ -22,7 +22,7 @@ The **Token Usage** panel shows tokens per second (**TPS**) and average time to 
 
 ## Can OpenCode display hidden reasoning token speed?
 
-This plugin cannot reconstruct the real-time speed of hidden reasoning that a provider does not expose. Live TPS estimates observable text, reasoning summaries and tool-input delivery, not internal model generation; summaries and buffered bursts cannot reveal complete hidden reasoning. Historical TPS can include provider-reported reasoning token totals alongside output tokens, but it is a combined average, not a separate hidden-reasoning speed measurement. See the [README's performance limitations](../README.md#behavior).
+This plugin cannot reconstruct the real-time speed of hidden reasoning that a provider does not expose. Live TPS estimates observable text, full reasoning traces and tool-input delivery, not internal model generation; provider-declared reasoning summaries are excluded because they do not represent generated tokens. While only hidden reasoning or summaries are arriving, the display falls back to recent historical TPS and hides TPS when no reliable history exists. After completion, historical TPS can include provider-reported reasoning token totals over the full request span, but it is a combined effective-throughput average, not a separate hidden-reasoning speed measurement. See the [README's performance limitations](../README.md#behavior).
 
 ## Does the plugin send prompts to external servers?
 

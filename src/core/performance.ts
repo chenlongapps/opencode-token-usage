@@ -3,7 +3,7 @@ import type { UsageMessage } from "./types.js";
 
 export interface PerformanceSummary {
   tps?: number;
-  /** Live delivery or history that includes full-request timing. */
+  /** Live delivery estimate; completed history is a final value. */
   tpsEstimated?: boolean;
   /** Average time to first token, in milliseconds. */
   ttft?: number;
@@ -19,6 +19,48 @@ export interface FirstTokenObservation {
 export interface StreamSample {
   time: number;
   bytes: number;
+}
+
+/** Whether a visible reasoning stream is the model's trace or a provider summary. */
+export type ReasoningVisibility = "full" | "summary";
+
+const record = (value: unknown): value is Readonly<Record<string, unknown>> =>
+  Boolean(value) && typeof value === "object" && !Array.isArray(value);
+
+const nonEmpty = (value: unknown): value is string => typeof value === "string" && value.length > 0;
+
+/**
+ * Classifies reasoning from OpenCode's provider-native metadata, never from the
+ * model name. Encrypted/redacted reasoning and provider thought summaries expose
+ * only a summary stream; an explicit reasoning-text field or signature is a
+ * visible trace. Unknown metadata is left unclassified.
+ */
+export function reasoningVisibility(native: unknown): ReasoningVisibility | undefined {
+  if (!record(native)) return undefined;
+  if (nonEmpty(native.reasoningEncryptedContent) || nonEmpty(native.redactedData)) return "summary";
+  const details = native.reasoningDetails;
+  if (Array.isArray(details)) {
+    const types = details.flatMap(detail => record(detail) && typeof detail.type === "string" ? [detail.type] : []);
+    if (types.some(type => type === "reasoning.text" || type === "text")) return "full";
+    if (types.length > 0 && types.every(type => type === "reasoning.summary" || type === "summary"
+      || type === "reasoning.encrypted" || type === "encrypted")) return "summary";
+  }
+  if (native.reasoningSummary === true) return "summary";
+  // Gemini and Google Interactions stream provider thought summaries, not raw traces.
+  if (nonEmpty(native.thoughtSignature) || nonEmpty(native.interactionSignature)) return "summary";
+  if (typeof native.reasoningField === "string") return /summary/i.test(native.reasoningField) ? "summary" : "full";
+  if (nonEmpty(native.signature)) return "full";
+  return undefined;
+}
+
+function visibleReasoning(message: UsageMessage): { any: boolean; full: boolean } {
+  let any = false;
+  for (const part of message.content ?? []) {
+    if (part.type !== "reasoning" || !part.text) continue;
+    any = true;
+    if (reasoningVisibility(part.native) === "full") return { any, full: true };
+  }
+  return { any, full: false };
 }
 
 export const LIVE_WINDOW_MS = 2_000;
@@ -108,7 +150,6 @@ export function smoothLiveTps(previous: number | undefined, raw: number, elapsed
 
 export interface PreparedPerformance {
   tps?: number;
-  tpsEstimated?: boolean;
   ttftSum: number;
   ttftCount: number;
   historical: ReadonlyMap<string, { started: number; ttft: number | undefined; native: boolean }>;
@@ -159,7 +200,6 @@ export function historicalPerformance(
 export function preparePerformance(messages: Iterable<UsageMessage>): PreparedPerformance {
   let output = 0;
   let duration = 0;
-  let tpsEstimated = false;
   let ttftSum = 0;
   let ttftCount = 0;
   const historical = new Map<string, { started: number; ttft: number | undefined; native: boolean }>();
@@ -172,11 +212,15 @@ export function preparePerformance(messages: Iterable<UsageMessage>): PreparedPe
     if (generated > 0 && finite(created) && finite(streamed) && (!finite(completed) || completed >= streamed)) {
       const requestSpan = streamed - created;
       if (Number.isFinite(requestSpan) && requestSpan >= HISTORICAL_MIN_SPAN_MS) {
+        const reasoning = visibleReasoning(message);
+        // A summary or fully hidden chain does not expose the real generation
+        // span, so its delivery window cannot carry the provider-reported
+        // reasoning tokens. Use the whole request instead.
+        const hiddenReasoning = !reasoning.full && (reasoning.any || tokens.reasoning > 0);
         const deliverySpan = first === undefined ? 0 : streamed - first;
-        const useDelivery = deliverySpan >= HISTORICAL_MIN_SPAN_MS;
+        const useDelivery = !hiddenReasoning && deliverySpan >= HISTORICAL_MIN_SPAN_MS;
         output += generated;
         duration += useDelivery ? deliverySpan : requestSpan;
-        tpsEstimated ||= !useDelivery;
       }
     }
     const sample = historicalFirst(message);
@@ -188,7 +232,6 @@ export function preparePerformance(messages: Iterable<UsageMessage>): PreparedPe
   }
   return {
     ...(duration > 0 ? { tps: output / (duration / 1_000) } : {}),
-    ...(tpsEstimated ? { tpsEstimated: true } : {}),
     ttftSum, ttftCount, historical,
   };
 }
@@ -212,10 +255,7 @@ export function performanceWithObservations(
     ttftSamples++;
   }
   const result: PerformanceSummary = {};
-  if (prepared.tps !== undefined) {
-    result.tps = prepared.tps;
-    if (prepared.tpsEstimated) result.tpsEstimated = true;
-  }
+  if (prepared.tps !== undefined) result.tps = prepared.tps;
   if (ttftSamples > 0) result.ttft = ttft / ttftSamples;
   return result;
 }
