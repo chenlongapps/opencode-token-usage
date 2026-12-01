@@ -1,0 +1,135 @@
+name: Latest compatibility
+
+on:
+  schedule:
+    # Daily at 02:23 UTC (10:23 Asia/Shanghai).
+    - cron: '23 2 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: compatibility-latest
+  cancel-in-progress: false
+
+jobs:
+  resolve:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      matrix: ${{ steps.compatibility.outputs.matrix }}
+      latest: ${{ steps.compatibility.outputs.latest }}
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v6
+        with:
+          node-version: '22'
+      - name: Resolve the latest three stable OpenCode hosts
+        id: compatibility
+        run: node scripts/compatibility.mjs latest
+
+  package:
+    if: github.ref == 'refs/heads/main'
+    needs: resolve
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    outputs:
+      artifact-id: ${{ steps.upload.outputs.artifact-id }}
+      sha: ${{ steps.source.outputs.sha }}
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          ref: main
+          persist-credentials: false
+      - id: source
+        name: Record the tested source commit
+        shell: bash
+        run: echo "sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+      - uses: actions/setup-node@v6
+        with:
+          node-version: '22'
+          cache: npm
+      - run: npm ci
+      - run: npm run build
+      - name: Pack once for the latest compatibility matrix
+        shell: bash
+        env:
+          PACKAGE_DIR: ${{ runner.temp }}/npm-package
+        run: |
+          mkdir -p "$PACKAGE_DIR"
+          filename="$(npm pack --ignore-scripts --json --pack-destination "$PACKAGE_DIR" | node -e 'let input=""; process.stdin.on("data", chunk => { input += chunk; }).on("end", () => process.stdout.write(JSON.parse(input)[0].filename));')"
+          mv "$PACKAGE_DIR/$filename" "$PACKAGE_DIR/package.tgz"
+          node -p "require('./package.json').version" > "$PACKAGE_DIR/version.txt"
+      - uses: actions/upload-artifact@v6
+        id: upload
+        with:
+          name: npm-package-${{ github.run_attempt }}-latest-${{ steps.source.outputs.sha }}
+          path: ${{ runner.temp }}/npm-package/
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 7
+
+  smoke:
+    needs: [resolve, package]
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    # The daily latest lane reports anomalies but never blocks publication.
+    continue-on-error: true
+    strategy:
+      fail-fast: false
+      matrix: ${{ fromJSON(needs.resolve.outputs.matrix) }}
+    name: latest (${{ matrix.opencode }})
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          ref: ${{ needs.package.outputs.sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@v6
+        with:
+          node-version: '22'
+          cache: npm
+      - uses: ./.github/actions/opencode-smoke
+        with:
+          opencode_version: ${{ matrix.opencode }}
+          channel: latest
+          package_artifact_id: ${{ needs.package.outputs.artifact-id }}
+
+  compatibility-report:
+    needs: [resolve, smoke, package]
+    if: always() && needs.smoke.result != 'skipped'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    continue-on-error: true
+    permissions:
+      actions: read
+      contents: read
+      issues: write
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          ref: ${{ needs.package.outputs.sha }}
+          persist-credentials: false
+      - uses: actions/download-artifact@v8
+        continue-on-error: true
+        with:
+          pattern: compatibility-status-*
+          path: ${{ runner.temp }}/compatibility-status
+      - name: Summarize the latest compatibility results
+        id: report
+        env:
+          MATRIX_JSON: ${{ needs.resolve.outputs.matrix }}
+          STATUS_DIR: ${{ runner.temp }}/compatibility-status
+          REPORT_PATH: ${{ runner.temp }}/compatibility-report.md
+        run: node scripts/compatibility.mjs report
+      - name: Open or reuse a latest-compatibility alert issue
+        if: steps.report.outputs.latest_failures != '[]'
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+          LATEST_FAILURES: ${{ steps.report.outputs.latest_failures }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: node scripts/compatibility.mjs alert
