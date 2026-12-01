@@ -4,6 +4,8 @@ on:
   push:
     branches: [main]
   pull_request:
+  # Daily latest-stable detection lives in compatibility-latest.yml and is
+  # intentionally isolated from this release-gating workflow.
   workflow_dispatch:
     inputs:
       sha:
@@ -20,6 +22,29 @@ permissions:
   contents: read
 
 jobs:
+  resolve:
+    if: github.event_name != 'workflow_dispatch' || github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      matrix: ${{ steps.compatibility.outputs.matrix }}
+      fixed: ${{ steps.compatibility.outputs.fixed }}
+      latest: ${{ steps.compatibility.outputs.latest }}
+      resolution-error: ${{ steps.compatibility.outputs.resolution_error }}
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v6
+        with:
+          node-version: '22'
+      - name: Resolve fixed and latest stable OpenCode hosts
+        id: compatibility
+        env:
+          # An npm metadata outage must not hide the fixed-host result that gates releases.
+          ALLOW_FIXED_FALLBACK: 'true'
+        run: node scripts/compatibility.mjs matrix
+
   verify:
     if: github.event_name != 'workflow_dispatch' || github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
@@ -58,7 +83,7 @@ jobs:
       - run: npm run typecheck
       - run: npm test
       - run: npm run build
-      - name: Pack once for both smoke jobs and publication
+      - name: Pack once for the compatibility matrix and publication
         id: pack
         env:
           BEFORE_SHA: ${{ github.event.before }}
@@ -74,13 +99,16 @@ jobs:
           retention-days: 30
 
   smoke:
-    needs: verify
+    needs: [verify, resolve]
     runs-on: ubuntu-latest
     timeout-minutes: 20
+    # Fixed hosts gate publication. Latest-stable hosts are reported by
+    # compatibility-report but must not block an already verified release.
+    continue-on-error: ${{ matrix.channel == 'latest' }}
     strategy:
       fail-fast: false
-      matrix:
-        opencode: ['2.0.28', '2.3.0']
+      matrix: ${{ fromJSON(needs.resolve.outputs.matrix) }}
+    name: smoke (${{ matrix.opencode }})
     steps:
       - uses: actions/checkout@v6
         with:
@@ -90,34 +118,46 @@ jobs:
         with:
           node-version: '22'
           cache: npm
-      - uses: actions/setup-python@v6
+      - uses: ./.github/actions/opencode-smoke
         with:
-          python-version: '3.x'
-      - run: npm ci
+          opencode_version: ${{ matrix.opencode }}
+          channel: ${{ matrix.channel }}
+          package_artifact_id: ${{ needs.verify.outputs.artifact-id }}
+
+  compatibility-report:
+    needs: [resolve, verify, smoke]
+    if: always() && needs.smoke.result != 'skipped'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    # Reporting and alerting must never become a release gate of their own.
+    continue-on-error: true
+    permissions:
+      actions: read
+      contents: read
+      issues: write
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          ref: ${{ needs.verify.outputs.sha }}
+          persist-credentials: false
       - uses: actions/download-artifact@v8
+        continue-on-error: true
         with:
-          artifact-ids: ${{ needs.verify.outputs.artifact-id }}
-          path: ${{ runner.temp }}/npm-package
-      - name: Install the pinned OpenCode host
+          pattern: compatibility-status-*
+          path: ${{ runner.temp }}/compatibility-status
+      - name: Summarize the compatibility matrix
+        id: report
         env:
-          OPENCODE_VERSION: ${{ matrix.opencode }}
-        run: npm install --prefix "$RUNNER_TEMP/smoke-host" --no-audit --no-fund --ignore-scripts "@opencode/cli-linux-x64@$OPENCODE_VERSION"
-      - name: Run the packaged integration suite
+          MATRIX_JSON: ${{ needs.resolve.outputs.matrix }}
+          STATUS_DIR: ${{ runner.temp }}/compatibility-status
+          RESOLUTION_ERROR: ${{ needs.resolve.outputs.resolution-error }}
+          REPORT_PATH: ${{ runner.temp }}/compatibility-report.md
+        run: node scripts/compatibility.mjs report
+      - name: Open or reuse a latest-compatibility alert issue
+        if: github.event_name != 'pull_request' && steps.report.outputs.latest_failures != '[]'
+        continue-on-error: true
         env:
-          OPENCODE_BIN: ${{ runner.temp }}/smoke-host/node_modules/@opencode/cli-linux-x64/bin/opencode
-          TMPDIR: ${{ runner.temp }}
-          npm_config_cache: ${{ runner.temp }}/smoke-npm-cache
-          SMOKE_PACKAGE: ${{ runner.temp }}/npm-package/package.tgz
-        run: npm run test:smoke
-      - name: Upload smoke diagnostics
-        if: always()
-        uses: actions/upload-artifact@v6
-        with:
-          name: smoke-${{ matrix.opencode }}-${{ github.run_attempt }}
-          path: |
-            ${{ runner.temp }}/token-usage-smoke-*/*.json
-            ${{ runner.temp }}/token-usage-smoke-*/*.txt
-            ${{ runner.temp }}/token-usage-smoke-*/*.ansi
-            ${{ runner.temp }}/token-usage-smoke-*/*.log
-          if-no-files-found: ignore
-          retention-days: 7
+          GH_TOKEN: ${{ github.token }}
+          LATEST_FAILURES: ${{ steps.report.outputs.latest_failures }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: node scripts/compatibility.mjs alert

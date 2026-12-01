@@ -1,8 +1,10 @@
 import assert from "node:assert/strict";
 import path from "node:path";
+import { FIXED_OPENCODE_VERSIONS } from "./compatibility.mjs";
 
 // Hosts verified with the current SDK, not an allowlist for running smoke.
-export const verifiedOpenCodeVersions = ["2.0.28", "2.3.0"];
+// Keep this tied to the release-gating matrix so the warning cannot drift.
+export const verifiedOpenCodeVersions = [...FIXED_OPENCODE_VERSIONS];
 
 export function checkOpenCodeVersion(output) {
   const match = /^opencode v((0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*))$/.exec(output.trim());

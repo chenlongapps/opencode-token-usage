@@ -1,3 +1,32 @@
+# OpenCode 兼容矩阵与每日最新版检测（2026-12-01）
+
+`scripts/compatibility.mjs` 现在是兼容矩阵的唯一来源。固定宿主为 2.0.28（最低兼容版本）、2.1.4 与 2.2.7（2.1／2.2 minor 的最后一个稳定发布）和 2.3.0（当前 SDK）；运行时从 npm 读取 `@opencode/cli-linux-x64` 的稳定版本，取最近三个（本次为 2.4.1、2.4.2、2.4.3），排除预发行版本并与固定集合去重，总矩阵 7 个版本。`package.json` 的 SDK 仍固定在 2.3.0，不随宿主矩阵变化。
+
+CI 的 `resolve` job 输出矩阵；`verify` 只构建、测试并打包一次；`smoke` 使用同一产物 ID 和 `fail-fast: false` 并行运行。每个版本安装后先执行 `opencode --version` 并与请求版本严格比对，状态写入 `compatibility-status-<version>-attempt<N>`，诊断写入 `smoke-diagnostics-<version>-attempt<N>`。固定版本 job 失败会使 CI 失败并阻止发布；最新版 job 使用 `continue-on-error`，`compatibility-report` 汇总状态、输出错误注解并创建／复用 GitHub issue，但既不进入 `release-ci.mjs` 的必需 job，也不会让 `auto-release` 失败。`release-ci.mjs` 的必需 job 由 `requiredSmokeJobNames()` 从同一固定常量生成，不再单独硬编码。
+
+`compatibility-latest.yml` 每日 02:23 UTC（北京时间 10:23）运行，也可在 `main` 手动触发；只解析最近三个稳定版本，构建一次 tarball 后并行检查，失败以 issue／注解报告，不进入发布链路。
+
+本地使用 Node.js 22.23.4／npm 10.9.9：lint、typecheck、330 项测试、构建、`git diff --check` 通过；新增与修改的工作流通过 actionlint 1.7.12，仅忽略它尚未识别、但 GitHub schema 已支持的 `publish.yml` `concurrency.queue`；复合 action 通过 YAML 解析检查。`npm ci` 仍会在 Node 22 输出 OpenTUI 的 `EBADENGINE` 警告，与既有记录一致。
+
+本地真实宿主完整打包冒烟（隔离安装、同一份本地打包产物、本地模拟提供商）：
+
+| 宿主 | 通道 | 结果 | 诊断目录 |
+| --- | --- | --- | --- |
+| 2.0.28 | 固定 | 通过 | `token-usage-smoke-kuAWOA` |
+| 2.1.4 | 固定 | 通过 | `token-usage-smoke-Fhh9XR` |
+| 2.2.7 | 固定 | 通过 | `token-usage-smoke-m63s4V` |
+| 2.3.0 | 固定 | 通过 | `token-usage-smoke-lSmomn` |
+| 2.4.3 | 最新版 | 通过 | `token-usage-smoke-9QLLHL` |
+
+本地运行中发现两处测试时序问题，按“等待宿主就绪、保持断言强度”处理，没有跳过用例、降低断言或修改插件业务逻辑：
+
+- 2.0.28 首次在 `narrow usage dialog` 超时（诊断 `token-usage-smoke-1evfqf`，画面里命令面板已出现但 Enter 被吞）。命令入口改为等待 `/token-usage   Token usage` 的宿主命令面板出现后再发送 Enter，替代固定 250 ms 延迟；随后 2.0.28 通过。
+- 2.2.7 一次在“live time stays on the same row”处出现行号 34≠33（诊断 `token-usage-smoke-lgpbqc`），复跑通过。`checkLiveRuntime` 改为在行号连续 300 ms 稳定后才取首帧，仍保留“同一行”“不含 Running”两条断言。
+
+2.4.3 首次运行暴露两处 2.4 宿主变化：会话选择器标题从 `Sessions for project` 变为 `Search sessions in project`，后台子代理完成通知从 `<subagent sessionID="…">` 变为 `<background-result kind="subagent" sessionID="…">`。冒烟仅扩展为同时接受两种宿主格式，仍要求选择器实际出现、目标会话可见并实际消费完成通知；修复前的 `token-usage-smoke-tzwArF`、`token-usage-smoke-XmnRSp` 保留为诊断。
+
+没有推送本次改动或触发远程 GitHub Actions；真实矩阵调度、`continue-on-error` 对发布链路的隔离、issue 告警和 npm OIDC 仍需在远程运行确认。
+
 # CI 产物复用与发布恢复（2026-11-30）
 
 本地使用 Node.js 22.23.2／npm 10.9.8，lint、typecheck、312 项测试、构建、打包检查和 `git diff --check` 均通过。新流程只构建并打包一次；OpenCode 2.0.28 和 2.3.0 均使用同一个本地 tarball 通过完整冒烟（诊断目录 `token-usage-smoke-RKj2iX`、`token-usage-smoke-N337IC`）。仍使用隔离安装与本地模拟提供商。
@@ -115,7 +144,7 @@ level=WARN ... message="plugin operation failed" component=plugin stage=read
 
 ## 版本与 CI 策略
 
-当前 SDK 的已验证宿主列表收敛为 2.0.28、2.3.0，旧 SDK 的历史验证保留在下方，不自动继承。仍允许稳定版 `>=2.0.9 <3.0.0` 实际执行检查，未验证版输出警告。CI 新增固定双宿主完整冒烟矩阵、Python 终端环境及诊断产物上传；actionlint 静态检查通过，尚未推送或触发真实 GitHub Actions，不能将本地通过称为远程 CI 通过。
+截至该次记录，当前 SDK 的已验证宿主列表收敛为 2.0.28、2.3.0，旧 SDK 的历史验证保留在下方，不自动继承。仍允许稳定版 `>=2.0.9 <3.0.0` 实际执行检查，未验证版输出警告。CI 新增固定双宿主完整冒烟矩阵、Python 终端环境及诊断产物上传；actionlint 静态检查通过，尚未推送或触发真实 GitHub Actions，不能将本地通过称为远程 CI 通过。
 
 Node 22 干净 `npm ci`、类型检查、269 项自动化测试（零失败／跳过）、构建、`npm pack --dry-run --json`、`npm ls --all`、冒烟脚本语法检查与 `git diff --check` 通过。旧安装树在原地升级时触发 npm 10 的 Effect peer 解析冲突，重新生成锁文件并干净安装后解决；Solid／编译器协调升级后依赖树无 invalid peer。OpenTUI 的既有 Node >=26.4 引擎警告保留，Node 22 工具链与宿主内 TUI 的通过不代表独立 Node 22 原生渲染受支持。首次旧 SDK 打包安装还遇到继承 npm 缓存的 AWS ETARGET，使用独立缓存后恢复。包版本仍为 0.4.24，本次未提交、推送或发布。
 

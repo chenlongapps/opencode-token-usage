@@ -69,7 +69,7 @@ opencode plugin add @chenlongapps/opencode-token-usage@latest
 
 ### 兼容性
 
-需要 Node.js 22+（见[开发](#开发)中的 OpenTUI 引擎说明）。使用 SDK **2.3.0** 的完整打包集成检查已在 OpenCode **2.0.28** 和 **2.3.0** 上通过。此前 SDK／发布组合曾验证 2.0.9–2.0.11、2.0.22、2.0.24、2.0.26 和 2.1.2；这些历史结果不代表已验证当前 SDK 的兼容性。已测试组合见[验证记录](docs/verification.md)。
+需要 Node.js 22+（见[开发](#开发)中的 OpenTUI 引擎说明）。使用 SDK **2.3.0** 的完整打包集成检查已在四个固定宿主上通过：**2.0.28**（最低兼容版本）、**2.1.4** 与 **2.2.7**（中间各 minor 系列的最后一个稳定版）、**2.3.0**（与 SDK 对应）。CI 还会在运行时解析 npm 最近三个稳定版本（当前为 **2.4.1**–**2.4.3**），并与固定集合去重。固定宿主失败会阻止 npm 发布；最新稳定版失败单独报告，不阻塞发布。此前 SDK／发布组合曾验证 2.0.9–2.0.11、2.0.22、2.0.24、2.0.26 和 2.1.2；这些历史结果不代表已验证当前 SDK 的兼容性。已测试组合及边界见[验证记录](docs/verification.md)。
 
 从 **0.4.24** 起，插件使用 `/token-usage` 打开详情，`/usage` 留给 OpenCode 原生命令。TTFT 与历史 TPS 在可用时优先采用原生首 token 时间，旧宿主保留回退。
 
@@ -159,7 +159,7 @@ lint 使用 ESLint 10 Flat Config 及 JavaScript／TypeScript 推荐规则，不
 
 OpenCode SDK 包精确锁定为 `2.3.0`，OpenTUI 为 `0.8.4`，Solid 与编译器为 `1.9.16`。OpenTUI 为其原生 Node 运行时声明 Node.js `>=26.4.0`，因此 Node 22 安装时 npm 会输出 `EBADENGINE`；启用 `engine-strict` 时须使用满足该依赖引擎要求的 Node 版本。插件的 TUI 在 OpenCode 内运行，并非独立的 Node 22 渲染器。项目 Node.js 22+ 的最低要求不变；该依赖组合的检查见[验证记录](docs/verification.md)。
 
-`main` 的 [CI](.github/workflows/ci.yml) 全部通过后，[自动发布工作流](.github/workflows/auto-release.yml) 检测版本升级，并将准确的 CI 提交及 tarball 传给 [`publish.yml`](.github/workflows/publish.yml)。两个 OpenCode smoke 任务验证同一个 tarball。发布使用 npm Trusted Publishing/OIDC，核验 registry 内容后才确认 `vX.Y.Z` Tag 和 GitHub Release。普通 Push 不发布；未完成的发布可用原 CI 运行或提交恢复，无须再次升版本。通常只需执行 `npm version patch --no-git-tag-version`、提交并 Push；详见[发布说明](docs/releasing.md)。
+`main` 的 [CI](.github/workflows/ci.yml) 全部通过后，[自动发布工作流](.github/workflows/auto-release.yml) 检测版本升级，并将准确的 CI 提交及 tarball 传给 [`publish.yml`](.github/workflows/publish.yml)。所有固定兼容版本的 smoke 任务验证同一个 tarball；动态解析的最新稳定版任务单独报告，与发布门禁隔离。发布使用 npm Trusted Publishing/OIDC，核验 registry 内容后才确认 `vX.Y.Z` Tag 和 GitHub Release。普通 Push 不发布；未完成的发布可用原 CI 运行或提交恢复，无须再次升版本。通常只需执行 `npm version patch --no-git-tag-version`、提交并 Push；详见[发布说明](docs/releasing.md)。
 
 [价格更新工作流](.github/workflows/update-prices.yml) 每 4 小时检查 models.dev，也可在 `main` 上通过 **Run workflow** 手动触发。快照变化时提升 patch 版本，将快照及 package 文件快进推送到 `main`，并显式为该提交请求 CI，复用同一套 CI 和 npm 发布门槛。未完成的价格发布恢复原提交；未上架的手动版本会使价格更新延期。仓库必须允许 GitHub Actions 推送 `main` 和创建标签；npm 必须信任 `publish.yml` 并允许执行 `npm publish`。
 
@@ -173,7 +173,7 @@ OpenCode SDK 包精确锁定为 `2.3.0`，OpenTUI 为 `0.8.4`，Solid 与编译�
 
 默认使用 `PATH` 中的 `opencode`。OpenCode 2.0.9 及之后的稳定版 2.x 可以运行；尚未与当前 SDK 验证的宿主会输出警告，然后继续实际兼容性检查。仅通过版本检查不代表兼容性已验证。SDK 依赖仍独立锁定，不随本机 CLI 更新而自动升级。
 
-CI 配置了固定 OpenCode **2.0.28** 与 **2.3.0** 的完整打包冒烟任务，使用隔离的本地模拟提供商并上传诊断产物。会话树总量按实际模拟请求独立核验：新宿主的后台子代理完成通知可能让父会话额外调用一次模型。
+CI 为固定宿主 **2.0.28**、**2.1.4**、**2.2.7**、**2.3.0** 以及运行时解析的三个最新稳定 npm 版本配置完整打包冒烟任务。所有任务共用同一份 tarball，使用隔离的本地模拟提供商，记录实际安装的宿主版本并按版本上传诊断产物。固定宿主失败会使 CI 失败并阻止发布；最新稳定版失败不阻塞发布，由 `compatibility-report` 汇总。定时运行的 [Latest compatibility](.github/workflows/compatibility-latest.yml) 工作流每日检查三个最新稳定宿主，也可手动触发；失败会创建或复用 GitHub issue，并在运行中显示注解。会话树总量按实际模拟请求独立核验：新宿主的后台子代理完成通知可能让父会话额外调用一次模型。
 
 如需用独立安装的二进制复现基准，而不降级日常使用的安装：
 

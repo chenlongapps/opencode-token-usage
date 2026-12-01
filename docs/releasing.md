@@ -15,10 +15,12 @@ main Push ───────→ CI ──失败／取消──→ 结束
                                                             └──确认或补建 Tag、GitHub Release
 ```
 
-1. [`ci.yml`](../.github/workflows/ci.yml) 运行 lint、typecheck、test、build 和实际打包。两个完整 smoke job（OpenCode 2.0.28 和 2.3.0）隔离安装的是同一个 tarball，诊断仍会上传。CI 在 Push 前后两个 SHA 之间比较稳定版本号；一次 Push 含多条 Commit 时是最终 `package.json` 的版本。普通 Push 不进入 npm 发布队列。
+1. [`ci.yml`](../.github/workflows/ci.yml) 运行 lint、typecheck、test、build 和实际打包。`resolve` 读取 `scripts/compatibility.mjs` 中的固定兼容宿主（最低 2.0.28、各历史 minor 代表 2.1.4／2.2.7、当前 SDK 2.3.0），再从 npm 解析最近三个稳定版本并与固定集合去重，当前为 2.4.1–2.4.3。所有 smoke job 共用 `verify` 打出的同一份 tarball，记录实际安装版本并按版本上传诊断产物。固定宿主失败会使 CI 失败并阻止发布；最新稳定版 job 允许失败，由 `compatibility-report` 汇总并告警，不影响 `auto-release`。CI 在 Push 前后两个 SHA 之间比较稳定版本号；一次 Push 含多条 Commit 时是最终 `package.json` 的版本。普通 Push 不进入 npm 发布队列。
 2. [`auto-release.yml`](../.github/workflows/auto-release.yml) 接收 CI 的 `workflow_run: completed`。它校验来源仓库、工作流、`main`、事件、结论、运行 ID、attempt、必需 job 和产物。普通 Push 的源 SHA 取可信的 CI `head_sha`；手动构建历史提交时，从绑定到该 CI 运行的产物名读取经 CI 输入校验的源 SHA，并在发布时再与包清单、`gitHead` 和完整性摘要交叉验证，不依赖运行标题等展示字段。只有版本升级或明确恢复才检查 npm 与 Tag。通过后显式 dispatch `publish.yml`，传递固定的 CI 运行、attempt、产物 ID 和源 commit SHA。
 3. [`publish.yml`](../.github/workflows/publish.yml) 独立运行，重新验证这些标识、当前 `main` 历史、归档摘要、tarball 的 SHA-512 和包内名字、版本、`gitHead`。发布只上传 `package.tgz`，禁用生命周期脚本，不安装项目依赖或重新打包。目标版本已存在时，只有 npm 的 `dist.integrity` 与 CI 包一致才能继续补全；仅明确的 npm 404 表示不存在。
 4. 新发布验证目标版本、`dist.integrity` 和 `latest`；已存在的相同版本只核对该版本和完整性。通过后，独立的 `contents: write` job 创建或确认指向同一 SHA 的 annotated `vX.Y.Z` 和 GitHub Release。已有 Tag 不移动，已有 Release 不重写。校验最多等待 10 分钟（每 10 秒一次，单次请求最多 30 秒且受剩余预算约束）。
+
+[`compatibility-latest.yml`](../.github/workflows/compatibility-latest.yml) 每日 02:23 UTC（北京时间 10:23）运行，也可在 `main` 手动触发。它只解析 npm 最近三个稳定版本，用当前 `main` 构建一次 tarball，并按版本运行完整 smoke。失败会创建或复用 `OpenCode X latest compatibility failure` issue，同时在运行摘要和注解中标记；它从不发布，也不构成发布门禁。npm 元数据不可用或包构建失败时该工作流会失败，但不会影响已经完成的 CI／发布链路。
 
 发布新版本时：
 
@@ -69,6 +71,6 @@ npm view @chenlongapps/opencode-token-usage dist-tags --json
 ## GitHub 和 npm 设置
 
 - **npm：**已有 Trusted Publisher 无需更改。仍用 `chenlongapps` / `opencode-token-usage` / **`publish.yml`**，允许 `npm publish`；不需要 `NPM_TOKEN`。`publish.yml` 在 GitHub 托管 runner 用 Node.js 24、npm >=11.5.1 和 `id-token: write` 运行。如果 npm 的 Trusted Publisher 配置了 Environment name，发布 job 必须使用同名 GitHub environment。
-- **GitHub：**启用 Actions，并允许对应 job 获得 `actions: write`（显式 dispatch）和 `contents: write`（创建 Tag／Release；价格任务还需快进写 `main`）。`GITHUB_TOKEN` 创建 Tag 或 Release 不会触发后续工作流，这条链路不依赖此类事件。PR 必需检查的 job 名称 `verify`、`smoke (2.0.28)`、`smoke (2.3.0)` 保留；如果修改矩阵，需同步更新 `scripts/release-ci.mjs` 的授权检查。
+- **GitHub：**启用 Actions，并允许对应 job 获得 `actions: write`（显式 dispatch）和 `contents: write`（创建 Tag／Release；价格任务还需快进写 `main`），兼容性告警 job 需要 `issues: write`。`GITHUB_TOKEN` 创建 Tag 或 Release 不会触发后续工作流，这条链路不依赖此类事件。PR 必需检查保留 `verify` 与 `smoke (2.0.28)`、`smoke (2.1.4)`、`smoke (2.2.7)`、`smoke (2.3.0)`；动态解析的最新稳定版 job 不应设为必需检查。固定版本由 `scripts/compatibility.mjs` 的 `FIXED_OPENCODE_VERSIONS` 决定，`scripts/release-ci.mjs` 从同一常量生成发布授权检查；增减固定版本时须同步更新 GitHub 分支保护。
 - **Provenance：**`npm publish --provenance` 为 CI tarball 的字节摘要签名，npm provenance 记录执行发布的工作流及其 GitHub SHA。`main` 推进后，该工作流 SHA 可能与构建 SHA 不同；实际包的构建 SHA 由 tarball 中的 `gitHead`、固定的 CI 运行／产物 ID、发布摘要及最终 Tag 关联。没有把 `main` 新提交作为旧包的构建来源。
 - **迁移：**合入前确认没有旧版发布工作流仍在处理同一个未上架版本；旧运行重跑使用旧定义。日常恢复使用 `main` 上的 Auto release。若需要从平台权限上限制旧标签或其他分支上的同名旧工作流，可配置只允许 `main` 的 GitHub environment，并在 npm Trusted Publisher 中绑定它；本次不依赖新增环境。

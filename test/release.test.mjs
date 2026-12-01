@@ -5,6 +5,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { test } from "node:test";
 import { assertNewer, git, nextPatch, PRICE_RELEASE_FILES, preparePriceRelease, priceReleaseState, registryVersion, verifyPublished } from "../scripts/release.mjs";
+import { requiredSmokeJobNames } from "../scripts/compatibility.mjs";
 import { ciEvidence, ensureTag, packForCI, publicationState, releaseKind, trustedCI, verifyTarball } from "../scripts/release-ci.mjs";
 
 const name = "@test/prices";
@@ -143,7 +144,7 @@ function ciFixture() {
     path: ".github/workflows/ci.yml", head_sha: sha, status: "completed", conclusion: "success",
   };
   const context = { repository: repository.full_name, repositoryId: "123", runId: "5", attempt: "2" };
-  const jobs = ["verify", "smoke (2.0.28)", "smoke (2.3.0)"].map((name, i) => ({
+  const jobs = ["verify", ...requiredSmokeJobNames()].map((name, i) => ({
     name, conclusion: "success", head_sha: sha, run_attempt: i ? 2 : 1,
   }));
   const artifact = {
@@ -177,6 +178,8 @@ test("CI evidence binds push artifacts to head_sha and dispatch artifacts to the
   assert.deepEqual(await ciEvidence(api(jobs, [artifact]), run, context), {
     sha, headSha: sha, runId: "5", attempt: "2", builtAttempt: "1", artifactId: "6", kind: "release",
   });
+  const toleratedLatestFailure = [...jobs, { name: "smoke (2.4.3)", conclusion: "failure", head_sha: sha, run_attempt: 2 }];
+  assert.equal((await ciEvidence(api(toleratedLatestFailure, [artifact]), run, context)).artifactId, "6");
   assert.equal((await ciEvidence(api(jobs, [{ ...artifact, name: `npm-package-1-check-${sha}` }]), run, context)).kind, "check");
   assert.equal((await ciEvidence(api(jobs, [{ ...artifact, name: "npm-package-1-release" }]), run, context)).sha, sha);
   for (const artifacts of [[], [{ ...artifact, expired: true }], [{ ...artifact, name: `npm-package-2-release-${sha}` }]]) {

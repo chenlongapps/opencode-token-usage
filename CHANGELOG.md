@@ -16,6 +16,10 @@ Price entries reflect the built-in snapshot for that version and do not represen
 
 - OpenCode 2.0.28 no longer loses the sidebar after the rolling animation was added. That host provides an older `@opentui/solid` without `onAnimationTick`, so the named ESM import failed at link time and the whole TUI plugin was skipped. The frame binding is now resolved from a namespace import and the panel falls back to direct values when it is unavailable; hosts with the binding keep the 180 ms roll.
 
+### Changed
+
+- CI now runs an OpenCode compatibility matrix against one packaged tarball: fixed hosts 2.0.28 (minimum), 2.1.4 and 2.2.7 (historical minor representatives) plus 2.3.0 (SDK), and the three newest stable npm hosts resolved at run time. Fixed-host failures block publication; latest-stable failures are reported separately. A scheduled Latest compatibility workflow checks the newest stable hosts daily and can be dispatched manually, recording the installed host and per-version diagnostics.
+
 ## [0.5.13] - 2026-11-28
 
 ### Changed
