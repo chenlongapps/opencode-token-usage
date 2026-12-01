@@ -3,6 +3,7 @@ import { createHash } from "node:crypto";
 import { appendFile, mkdir, readFile, rename, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { requiredSmokeJobNames } from "./compatibility.mjs";
 import { assertNewer, commitVersion, git, github, isNewer, isPriceReleaseCommit, output, packageInfo, registryPackage, registryVersion, remoteTagCommit, verifyPublished } from "./release.mjs";
 
 const workflow = ".github/workflows/ci.yml";
@@ -12,7 +13,9 @@ const manifestName = "release.json";
 const shaPattern = /^[0-9a-f]{40}$/;
 const idPattern = /^[1-9]\d*$/;
 const integrityPattern = /^sha512-[A-Za-z0-9+/]{86}==$/;
-const requiredJobs = ["verify", "smoke (2.0.28)", "smoke (2.3.0)"];
+// Only pinned hosts gate npm publication. Dynamic latest-stable hosts are
+// reported separately and never appear here.
+const requiredJobs = ["verify", ...requiredSmokeJobNames()];
 
 function requireSha(sha) {
   if (!shaPattern.test(sha ?? "")) throw new Error("Expected a full, lowercase commit SHA");
@@ -339,7 +342,7 @@ async function main() {
       await ensureTag(cwd, RELEASE_SHA, tag);
       if (!await github(`releases/tags/${tag}`, { allowMissing: true })) {
         const notes = isPriceReleaseCommit(cwd, RELEASE_SHA, pkg.version)
-          ? ["--notes", "Automatic model price snapshot update. The published package passed CI, including both OpenCode smoke jobs."]
+          ? ["--notes", "Automatic model price snapshot update. The published package passed CI, including every pinned OpenCode compatibility job."]
           : ["--generate-notes"];
         const latest = await registryVersion(pkg.name, "latest");
         const flags = isNewer(latest, pkg.version) ? ["--latest=false"] : [];

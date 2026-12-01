@@ -12,6 +12,9 @@ import { respond as respondResponses } from "../test/fixtures/responses.mjs";
 
 const repo = fileURLToPath(new URL("..", import.meta.url));
 const performanceOnly = process.argv.includes("--performance-only");
+// OpenCode 2.4 renamed the session picker title. Assert the picker behavior,
+// not one host label, so the same suite can compare both host generations.
+const sessionPicker = /(?:Sessions for project|Search sessions in project)/;
 const opencode = resolveOpenCodeBinary(process.env);
 const work = await mkdtemp(path.join(tmpdir(), "token-usage-smoke-"));
 const project = path.join(work, "project");
@@ -201,7 +204,8 @@ const settleChild = async (parentID, childID) => {
   // synthetic input. The parent's first idle need not be the final idle.
   if (Number(host.version.split(".")[1]) >= 3) {
     await wait(() => requests.some(request => request.messages?.some(message =>
-      message.role === "user" && String(message.content).includes(`<subagent sessionID="${childID}"`))),
+      message.role === "user" && (String(message.content).includes(`<subagent sessionID="${childID}"`) ||
+        String(message.content).includes(`<background-result kind="subagent" sessionID="${childID}"`)))),
     "parent consumes the background child's completion notification");
   }
   await client.session.wait({ sessionID: parentID });
@@ -271,12 +275,25 @@ const liveRuntime = (screen, label = "Run Time") => {
 };
 const checkLiveRuntime = async (tui, label, baseline, artifact) => {
   let first;
+  let stableSince = 0;
   await wait(() => {
     const live = liveRuntime(tui.screen(), label);
-    if (!live || live.milliseconds <= baseline) return false;
+    if (!live || live.milliseconds <= baseline) {
+      first = undefined;
+      stableSince = 0;
+      return false;
+    }
+    if (first?.row !== live.row) {
+      first = live;
+      stableSince = Date.now();
+      return false;
+    }
+    // Capture only after the row has held its position across several frames;
+    // a late appending row otherwise makes the stability assertion flaky.
+    if (Date.now() - stableSince < 300) return false;
     first = live;
     return true;
-  }, `${artifact} displays an elapsed estimate`);
+  }, `${artifact} displays a stable elapsed estimate`);
   assert.doesNotMatch(tui.screen().split("\n")[first.row], /Running\./, "live time has no running label");
   await tui.save(`${artifact}-start`);
   await wait(() => liveRuntime(tui.screen(), label)?.milliseconds >= first.milliseconds + 500, `${artifact} elapsed estimate advances without stream deltas`);
@@ -325,6 +342,14 @@ const openTui = (sessionID, size = { cols: 160, rows: 54 }) => {
   const entry = { process, screen, save, send, click, drag, terminal };
   terminals.push(entry);
   return entry;
+};
+
+// Wait for the host to render the selected command instead of assuming a
+// fixed input latency; slower hosts otherwise swallow the Enter keystroke.
+const openTokenUsage = async (terminal, label) => {
+  terminal.send("/token-usage");
+  await wait(() => /\/token-usage\s+Token usage/.test(terminal.screen()), `${label} command palette`);
+  terminal.send("\r");
 };
 
 // A focused lane can verify native timing even if unrelated host UI commands
@@ -517,9 +542,7 @@ const run = async () => {
     assert.equal((await client.message.list({ sessionID: root.id })).data.length, 0);
     assert.equal(requests.length, requestsBeforeSidebar, "native usage does not prompt the model");
   }
-  tui.send("/token-usage");
-  await new Promise(resolve => setTimeout(resolve, 250));
-  tui.send("\r");
+  await openTokenUsage(tui, "token-usage command");
   await wait(() => /By Model/.test(tui.screen()) && /No model usage yet/.test(tui.screen()), "empty /token-usage dialog");
   assert.doesNotMatch(tui.screen(), /Used \/ Limit/, "empty context does not show a fabricated zero");
   assert.match(tui.screen(), /Request usage unavailable/);
@@ -562,11 +585,11 @@ const run = async () => {
   tui.send("\x18");
   await new Promise(resolve => setTimeout(resolve, 50));
   tui.send("l");
-  await wait(() => /Sessions for project/.test(tui.screen()) && /Live Switch Target/.test(tui.screen()), "session switch dialog");
+  await wait(() => sessionPicker.test(tui.screen()) && /Live Switch Target/.test(tui.screen()), "session switch dialog");
   tui.send("Live Switch Target");
   await new Promise(resolve => setTimeout(resolve, 100));
   tui.send("\r");
-  await wait(() => !/Sessions for project/.test(tui.screen()) && /TPS\s+~[\d.]+ tok\/s/.test(tui.screen())
+  await wait(() => !sessionPicker.test(tui.screen()) && /TPS\s+~[\d.]+ tok\/s/.test(tui.screen())
     && /TTFT\s+[\d.]+s/.test(tui.screen()), "live performance restored after session switch");
   await wait(() => liveRuntime(tui.screen())?.milliseconds > 0, "unfinished first turn reveals projected runtime after a session switch");
   const switchedLiveTime = liveRuntime(tui.screen()).milliseconds;
@@ -596,11 +619,11 @@ const run = async () => {
   tui.send("\x18");
   await new Promise(resolve => setTimeout(resolve, 50));
   tui.send("l");
-  await wait(() => /Sessions for project/.test(tui.screen()) && /Token Usage Smoke/.test(tui.screen()), "return session dialog");
+  await wait(() => sessionPicker.test(tui.screen()) && /Token Usage Smoke/.test(tui.screen()), "return session dialog");
   tui.send("\x1b[B");
   await new Promise(resolve => setTimeout(resolve, 100));
   tui.send("\r");
-  await wait(() => !/Sessions for project/.test(tui.screen()) && /Token Usage/.test(tui.screen())
+  await wait(() => !sessionPicker.test(tui.screen()) && /Token Usage/.test(tui.screen())
     && /Cache Rate\s+0\.0%/.test(tui.screen()) && !/\bTPS\b/.test(tui.screen()), "return to empty root session");
 
   const firstPrompt = client.session.prompt({ sessionID: root.id, text: "FIRST_SMOKE Return SMOKE_OK." });
@@ -653,9 +676,7 @@ const run = async () => {
   await new Promise(resolve => setTimeout(resolve, 1_200));
   assert.ok(runtimeRow(tui.screen(), firstRunTime), "idle time does not increase runtime");
   const messagesBeforeUsage = (await client.message.list({ sessionID: root.id })).data.length;
-  tui.send("/token-usage");
-  await new Promise(resolve => setTimeout(resolve, 250));
-  tui.send("\r");
+  await openTokenUsage(tui, "token-usage command");
   await wait(() => /Context Breakdown/.test(tui.screen()) && /Used \/ Limit\s+1\.3K \/ 128\.0K \(1\.0%\)/.test(tui.screen()), "root /token-usage dialog");
   const reported = viewedMessages(snapshot).findLast(message => message.type === "assistant" && message.tokens);
   assert.ok(reported.time.streamed, "host records the reported request's stream end");
@@ -711,9 +732,7 @@ const run = async () => {
   console.log("PASS: sidebar title opens the same compact/detailed usage dialog; other buttons, rows and drag selection do not; close/reopen preserves the viewed session without prompting");
   const narrowTui = openTui(root.id, { cols: 100, rows: 28 });
   await wait(() => /SMOKE_OK/.test(narrowTui.screen()), "narrow TUI session");
-  narrowTui.send("/token-usage");
-  await new Promise(resolve => setTimeout(resolve, 250));
-  narrowTui.send("\r");
+  await openTokenUsage(narrowTui, "narrow token-usage command");
   await wait(() => /Used \/ Limit/.test(narrowTui.screen()), "narrow usage dialog");
   await scrollToEnd(narrowTui, screen => /usage-test\/small\s+\$0\.001\b/.test(screen), "scroll narrow usage to model cost");
   narrowTui.send("d");
@@ -725,9 +744,7 @@ const run = async () => {
   await wait(() => !/By Model/.test(narrowTui.screen()), "close narrow usage dialog");
   const slimTui = openTui(root.id, { cols: 48, rows: 28 });
   await wait(() => /SMOKE_OK/.test(slimTui.screen()), "slim TUI session");
-  slimTui.send("/token-usage");
-  await new Promise(resolve => setTimeout(resolve, 250));
-  slimTui.send("\r");
+  await openTokenUsage(slimTui, "slim token-usage command");
   await wait(() => /Context Window/.test(slimTui.screen()), "slim usage dialog");
   slimTui.send("d");
   await wait(() => /Input\s+100\b/.test(slimTui.screen()), "slim detailed mode rendered");
@@ -821,9 +838,7 @@ const run = async () => {
   const switchedSnapshot = await loadSnapshot(source, root.id, new AbortController().signal);
   const switchedSummary = summarize(uniqueMessages(switchedSnapshot), switchedSnapshot.model.catalog);
   assert.equal(switchedSummary.cost, tree.cost, "model switching does not reprice recorded history");
-  tui.send("/token-usage");
-  await new Promise(resolve => setTimeout(resolve, 250));
-  tui.send("\r");
+  await openTokenUsage(tui, "token-usage command");
   await wait(() => /Used \/ Limit\s+1\.3K \/ 32\.0K \(4\.0%\)/.test(tui.screen()), "usage after model switch");
   assert.match(tui.screen(), /Token Usage Smoke · usage-test\/large/);
   await scrollToEnd(tui, screen => screen.split("\n").some(line => line.includes("usage-test/small") && line.includes(treeCostLabel)), "historical costs stay on the recorded model");
@@ -834,9 +849,7 @@ const run = async () => {
 
   await client.session.switchModel({ sessionID: root.id, model: { providerID: "usage-test", id: "unknown-context" } });
   await wait(() => !/Context\s+1,270 \/ 32,000/.test(tui.screen()), "unknown context limit hides sidebar context");
-  tui.send("/token-usage");
-  await new Promise(resolve => setTimeout(resolve, 250));
-  tui.send("\r");
+  await openTokenUsage(tui, "token-usage command");
   await wait(() => /Token Usage Smoke · usage-test\/unknown-context/.test(tui.screen())
     && /Context usage unavailable/.test(tui.screen()) && /Cache Read\s+1\.0K/.test(tui.screen()),
   "last request is available without a valid model context limit");

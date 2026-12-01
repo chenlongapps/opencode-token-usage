@@ -20,9 +20,9 @@ npm run test:smoke
 ```
 
 - lint 使用 ESLint Flat Config（`eslint.config.mjs`）及 JS／TypeScript 推荐规则，不负责格式化；`npm run lint:fix` 可自动修复支持的问题。忽略构建产物、依赖、临时目录和生成的价格快照；不启用 React 规则。ESLint 10 在 Node 22 分支要求 >=22.13（也支持 Node >=24），不改变插件运行时 Node >=22 的要求。
-- smoke 打包并隔离安装插件，使用 Python 3 终端、本地模拟提供商和 OpenCode 2 稳定版（最低 2.0.9）；未验证宿主只警告，仍执行实际检查。当前 SDK 的已验证宿主及边界见 `docs/verification.md`，旧 SDK 的验证结果不能自动继承。
+- smoke 打包并隔离安装插件，使用 Python 3 终端、本地模拟提供商和 OpenCode 2 稳定版；可运行 2.0.9 及以上，发布门禁的固定兼容矩阵最低为 2.0.28。未验证宿主只警告，仍执行实际检查。当前 SDK 的已验证宿主及边界见 `docs/verification.md`，旧 SDK 的验证结果不能自动继承。
 - 默认使用 PATH 中的 `opencode`；设置 `OPENCODE_BIN` 可为版本探测、服务端和 TUI 指定同一独立二进制。
-- CI 为 Push／PR 构建一次 npm tarball，双宿主 smoke 共用它。可信 `main` CI 全部通过后，`auto-release.yml` 仅对版本递增或明确恢复检查发布状态，并传递准确 SHA 与 CI 产物 ID 给 `publish.yml`。续跑可复用相同 CI 运行或为原 SHA 重做 CI；npm 校验完成后才确认 Tag／Release，不移动已有 Tag。见 [`docs/releasing.md`](docs/releasing.md)。
+- CI 为 Push／PR 构建一次 npm tarball，固定兼容矩阵与动态最新版 smoke 共用它。固定宿主为 2.0.28（最低）、2.1.4、2.2.7（历史 minor 代表）和 2.3.0（当前 SDK）；运行时另取 npm 最近三个稳定版本并去重。固定宿主失败阻止发布；最新版失败只汇总告警，不进入发布门禁。可信 `main` CI 全部通过后，`auto-release.yml` 仅对版本递增或明确恢复检查发布状态，并传递准确 SHA 与 CI 产物 ID 给 `publish.yml`。续跑可复用相同 CI 运行或为原 SHA 重做 CI；npm 校验完成后才确认 Tag／Release，不移动已有 Tag。见 [`docs/releasing.md`](docs/releasing.md)。
 
 ## 代码导航
 

@@ -1,0 +1,83 @@
+name: OpenCode compatibility smoke
+description: Install one pinned OpenCode host, run the packaged integration suite, and record version diagnostics
+
+inputs:
+  opencode_version:
+    description: Exact @opencode/cli-linux-x64 version to install
+    required: true
+  channel:
+    description: fixed (release-gating) or latest (reported but non-gating)
+    required: true
+  package_artifact_id:
+    description: Artifact ID of the npm package produced once by the workflow
+    required: true
+  retention_days:
+    description: Retention for status and failure diagnostics
+    required: false
+    default: '7'
+
+runs:
+  using: composite
+  steps:
+    - uses: actions/setup-python@v6
+      with:
+        python-version: '3.x'
+    - name: Install project dependencies
+      shell: bash
+      run: npm ci
+    - uses: actions/download-artifact@v8
+      with:
+        artifact-ids: ${{ inputs.package_artifact_id }}
+        path: ${{ runner.temp }}/npm-package
+    - name: Install the pinned OpenCode host
+      shell: bash
+      env:
+        REQUESTED_VERSION: ${{ inputs.opencode_version }}
+        DIAGNOSTICS_DIR: ${{ runner.temp }}/opencode-diagnostics
+      run: |
+        mkdir -p "$DIAGNOSTICS_DIR" "$RUNNER_TEMP/opencode-status"
+        npm install --prefix "$RUNNER_TEMP/smoke-host" --no-audit --no-fund --ignore-scripts \
+          "@opencode/cli-linux-x64@$REQUESTED_VERSION" 2>&1 | tee "$DIAGNOSTICS_DIR/npm-install.log"
+        "$RUNNER_TEMP/smoke-host/node_modules/@opencode/cli-linux-x64/bin/opencode" --version \
+          2>&1 | tee "$DIAGNOSTICS_DIR/installed-version.txt"
+        node "$GITHUB_ACTION_PATH/../../../scripts/compatibility.mjs" check-installed
+    - name: Run the packaged integration suite
+      id: suite
+      shell: bash
+      env:
+        OPENCODE_BIN: ${{ runner.temp }}/smoke-host/node_modules/@opencode/cli-linux-x64/bin/opencode
+        TMPDIR: ${{ runner.temp }}
+        npm_config_cache: ${{ runner.temp }}/smoke-npm-cache
+        SMOKE_PACKAGE: ${{ runner.temp }}/npm-package/package.tgz
+      run: npm run test:smoke
+    - name: Record the installed host and compatibility result
+      if: always()
+      shell: bash
+      env:
+        REQUESTED_VERSION: ${{ inputs.opencode_version }}
+        CHANNEL: ${{ inputs.channel }}
+        SMOKE_OUTCOME: ${{ steps.suite.outcome }}
+        STATUS_DIR: ${{ runner.temp }}/opencode-status
+        DIAGNOSTICS_DIR: ${{ runner.temp }}/opencode-diagnostics
+      run: node "$GITHUB_ACTION_PATH/../../../scripts/compatibility.mjs" record
+    - name: Upload compatibility status
+      if: always()
+      uses: actions/upload-artifact@v6
+      with:
+        name: compatibility-status-${{ inputs.opencode_version }}-attempt${{ github.run_attempt }}
+        path: ${{ runner.temp }}/opencode-status/
+        if-no-files-found: warn
+        retention-days: ${{ inputs.retention_days }}
+    - name: Upload compatibility diagnostics
+      if: always()
+      uses: actions/upload-artifact@v6
+      with:
+        name: smoke-diagnostics-${{ inputs.opencode_version }}-attempt${{ github.run_attempt }}
+        path: |
+          ${{ runner.temp }}/opencode-diagnostics/
+          ${{ runner.temp }}/token-usage-smoke-*/*.json
+          ${{ runner.temp }}/token-usage-smoke-*/*.txt
+          ${{ runner.temp }}/token-usage-smoke-*/*.ansi
+          ${{ runner.temp }}/token-usage-smoke-*/*.log
+        if-no-files-found: warn
+        retention-days: ${{ inputs.retention_days }}
