@@ -14,6 +14,8 @@ Price entries reflect the built-in snapshot for that version and do not represen
 
 ### Fixed
 
+- Auto release no longer aborts because a historical CI record lacks a newly added fixed-host job. `detect` reports and skips records with missing jobs, expired artifacts or a package built from another commit, then keeps searching other runs for the same SHA; when none qualifies it requests one full CI run for that same SHA. Fixed-host test failures, API outages, untrusted runs and artifact digest/SHA anomalies still abort.
+- Historical commits can be retested with the current CI tooling. CI checks out the controller, compatibility matrix and smoke tooling from `main`, and only the target commit into `source/` for lint, typecheck, tests, build and packing. A historical commit therefore no longer needs to carry `.github/actions/opencode-smoke` or `scripts/compatibility.mjs`, while the tarball is still built from the target commit.
 - OpenCode 2.0.28 no longer loses the sidebar after the rolling animation was added. That host provides an older `@opentui/solid` without `onAnimationTick`, so the named ESM import failed at link time and the whole TUI plugin was skipped. The frame binding is now resolved from a namespace import and the panel falls back to direct values when it is unavailable; hosts with the binding keep the 180 ms roll.
 
 ### Changed

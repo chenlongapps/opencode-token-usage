@@ -52,8 +52,13 @@ jobs:
       sha: ${{ steps.source.outputs.sha }}
       artifact-id: ${{ steps.upload.outputs.artifact-id }}
     steps:
-      - uses: actions/checkout@v6
+      # The controller, compatibility scripts and smoke suite come from the
+      # trusted workflow revision, so a historical commit can be retested even
+      # when it predates the current CI infrastructure.
+      - name: Check out the trusted CI controller
+        uses: actions/checkout@v6
         with:
+          ref: ${{ github.sha }}
           fetch-depth: ${{ github.event_name == 'pull_request' && 1 || 0 }}
           persist-credentials: false
       - name: Select the exact source commit
@@ -70,25 +75,39 @@ jobs:
               echo "::error::The requested SHA must already be in main's first-parent history."
               exit 1
             fi
-            git checkout --detach "$sha"
           fi
-          test "$(git rev-parse HEAD)" = "$sha"
           echo "sha=$sha" >> "$GITHUB_OUTPUT"
+      # Only the plugin source under test comes from the target commit.
+      - name: Check out the source commit
+        uses: actions/checkout@v6
+        with:
+          ref: ${{ steps.source.outputs.sha }}
+          # A push compares before/after versions, so it needs the pushed range.
+          fetch-depth: ${{ github.event_name == 'push' && 0 || 1 }}
+          persist-credentials: false
+          path: source
       - uses: actions/setup-node@v6
         with:
           node-version: '22'
           cache: npm
+          cache-dependency-path: source/package-lock.json
       - run: npm ci
+        working-directory: source
       - run: npm run lint
+        working-directory: source
       - run: npm run typecheck
+        working-directory: source
       - run: npm test
+        working-directory: source
       - run: npm run build
+        working-directory: source
       - name: Pack once for the compatibility matrix and publication
         id: pack
+        working-directory: source
         env:
           BEFORE_SHA: ${{ github.event.before }}
           PACKAGE_DIR: ${{ runner.temp }}/npm-package
-        run: node scripts/release-ci.mjs pack
+        run: node "$GITHUB_WORKSPACE/scripts/release-ci.mjs" pack
       - uses: actions/upload-artifact@v6
         id: upload
         with:
@@ -110,10 +129,18 @@ jobs:
       matrix: ${{ fromJSON(needs.resolve.outputs.matrix) }}
     name: smoke (${{ matrix.opencode }})
     steps:
-      - uses: actions/checkout@v6
+      - name: Check out the trusted CI controller
+        uses: actions/checkout@v6
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - name: Check out the source commit under test
+        uses: actions/checkout@v6
         with:
           ref: ${{ needs.verify.outputs.sha }}
+          fetch-depth: 1
           persist-credentials: false
+          path: source
       - uses: actions/setup-node@v6
         with:
           node-version: '22'
@@ -123,6 +150,7 @@ jobs:
           opencode_version: ${{ matrix.opencode }}
           channel: ${{ matrix.channel }}
           package_artifact_id: ${{ needs.verify.outputs.artifact-id }}
+          source_path: source
 
   compatibility-report:
     needs: [resolve, verify, smoke]
@@ -138,7 +166,7 @@ jobs:
     steps:
       - uses: actions/checkout@v6
         with:
-          ref: ${{ needs.verify.outputs.sha }}
+          ref: ${{ github.sha }}
           persist-credentials: false
       - uses: actions/download-artifact@v8
         continue-on-error: true

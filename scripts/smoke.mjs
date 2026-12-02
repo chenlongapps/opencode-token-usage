@@ -11,6 +11,10 @@ import { checkOpenCodeVersion, resolveOpenCodeBinary, verifiedOpenCodeVersions }
 import { respond as respondResponses } from "../test/fixtures/responses.mjs";
 
 const repo = fileURLToPath(new URL("..", import.meta.url));
+// The smoke tooling always runs from the trusted CI checkout. The plugin under
+// test may be a historical commit checked out at another path, so only package
+// metadata and the expected build output follow SMOKE_SOURCE.
+const sourceRoot = path.resolve(process.env.SMOKE_SOURCE ?? repo);
 const performanceOnly = process.argv.includes("--performance-only");
 // OpenCode 2.4 renamed the session picker title. Assert the picker behavior,
 // not one host label, so the same suite can compare both host generations.
@@ -38,15 +42,15 @@ const opencodeVersion = execFileSync(opencode, ["--version"], { env, encoding: "
 const host = checkOpenCodeVersion(opencodeVersion);
 console.log(`Smoke OpenCode: ${opencodeVersion} (${opencode})`);
 if (!host.verified) console.warn(`WARNING: OpenCode ${host.version} has not been verified with the current SDK; running compatibility checks. Verified hosts: ${verifiedOpenCodeVersions.join(", ")}`);
-const packageName = JSON.parse(await readFile(path.join(repo, "package.json"), "utf8")).name;
+const packageName = JSON.parse(await readFile(path.join(sourceRoot, "package.json"), "utf8")).name;
 
 const tarball = process.env.SMOKE_PACKAGE
   ? path.resolve(process.env.SMOKE_PACKAGE)
-  : path.join(work, JSON.parse(execFileSync("npm", ["pack", "--json", "--pack-destination", work], { cwd: repo, encoding: "utf8", env: npmEnv }))[0].filename);
+  : path.join(work, JSON.parse(execFileSync("npm", ["pack", "--json", "--pack-destination", work], { cwd: sourceRoot, encoding: "utf8", env: npmEnv }))[0].filename);
 const files = execFileSync("tar", ["-tzf", tarball], { encoding: "utf8" }).trim().split("\n")
   .filter(file => !file.endsWith("/")).map(file => file.replace(/^package\//, ""));
 const packageFile = path.basename(tarball);
-const expectedDist = (await readdir(path.join(repo, "src"), { recursive: true }))
+const expectedDist = (await readdir(path.join(sourceRoot, "src"), { recursive: true }))
   .filter(file => /\.tsx?$/.test(file) && !file.endsWith(".d.ts"))
   .flatMap(file => {
     const name = file.replace(/\.tsx?$/, "").split(path.sep).join("/");
