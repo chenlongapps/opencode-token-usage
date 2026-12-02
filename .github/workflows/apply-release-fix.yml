@@ -3,13 +3,13 @@ name: Apply release fix
 on:
   push:
     branches: [fix/release-evidence-recovery]
+    paths: ['.github/workflows/apply-release-fix.yml']
 
 permissions:
   contents: write
 
 jobs:
   apply:
-    if: github.event.head_commit.message != 'chore: probe push permission'
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
@@ -22,4 +22,9 @@ jobs:
           git config user.name 'github-actions[bot]'
           git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
           git commit --allow-empty -m 'chore: probe push permission'
-          git push origin HEAD:fix/release-evidence-recovery
+          if git push origin HEAD:fix/release-evidence-recovery; then
+            echo 'push ok'
+          else
+            echo '::error::PROBE: branch push denied'
+            exit 1
+          fi
