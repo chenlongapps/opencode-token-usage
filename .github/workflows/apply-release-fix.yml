@@ -19,8 +19,8 @@ jobs:
           fetch-depth: 0
       - name: Apply the reviewed patch
         env:
-          PATCH_URL: https://aka.doubaocdn.com/s/XyPnfXNW16
-          PATCH_SHA256: f44df11a0fa62e1902d94c369d5564d31d6f6edb577a2f9bd63926b5b7917fe8
+          PATCH_URL: https://aka.doubaocdn.com/s/V3MDqj8NpK
+          PATCH_SHA256: 93277454f0b218292a97792ce5b9207227e68aa1b4131178b9cac7f19ad7992b
         run: |
           set -uo pipefail
           if curl -fsSL --retry 3 "$PATCH_URL" -o /tmp/fix.patch; then
@@ -42,7 +42,6 @@ jobs:
             git apply --stat /tmp/fix.patch || true
             exit 1
           fi
-          rm .github/workflows/apply-release-fix.yml
           git config user.name 'github-actions[bot]'
           git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
           git add -A
