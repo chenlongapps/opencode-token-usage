@@ -388,6 +388,7 @@ async function main() {
       if (evidence.artifactId !== requireId(ARTIFACT_ID, "artifact ID") || evidence.sha !== requireSha(RELEASE_SHA)) {
         throw new Error("Dispatch does not match a live artifact and commit from the successful CI attempt");
       }
+      if (evidence.kind !== "release") throw new Error(`CI run ${evidence.runId} did not produce a release artifact`);
       assertMainCommits(cwd, process.env.GITHUB_SHA, evidence.sha, evidence.headSha);
       return writeFile(`${directory}-evidence.json`, JSON.stringify(evidence));
     }

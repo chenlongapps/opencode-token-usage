@@ -396,45 +396,72 @@ test("CI/CD behavior does not depend on Actions display metadata", async () => {
   assert.match(ciWorkflow, /name: npm-package-\$\{\{ github\.run_attempt \}\}-\$\{\{ steps\.pack\.outputs\.kind \}\}-\$\{\{ steps\.source\.outputs\.sha \}\}/);
 });
 
-test("an unchanged-version push is skipped without consulting npm", async t => {
+test("fresh CI source checkouts pack PRs and detect release intent on main pushes", async t => {
   const repository = "chenlongapps/opencode-token-usage";
-  const { cwd, root } = await repo(t, `@${repository}`);
+  const { cwd, root, remote } = await repo(t, `@${repository}`);
+  const initial = git(cwd, "rev-parse", "HEAD");
   git(cwd, "commit", "--allow-empty", "-m", "ordinary change");
+  const unchanged = git(cwd, "rev-parse", "HEAD");
   git(cwd, "push", "origin", "main");
-  const sha = git(cwd, "rev-parse", "HEAD");
-  const { run, jobs, artifact } = ciFixture();
-  const source = { full_name: repository, id: 123 };
-  const workflowRun = { ...run, head_sha: sha, repository: source, head_repository: source };
-  const ciArtifact = {
-    ...artifact, name: `npm-package-1-check-${sha}`,
-    workflow_run: { ...artifact.workflow_run, head_sha: sha },
-  };
-  const event = path.join(root, "event.json"), mock = path.join(root, "mock.mjs"), output = path.join(root, "outputs");
-  await writeFile(event, JSON.stringify({ action: "completed", workflow_run: workflowRun }));
-  await writeFile(mock, `
-const run = ${JSON.stringify(workflowRun)};
-const jobs = ${JSON.stringify(jobs.map(job => ({ ...job, head_sha: sha })))};
-const artifacts = [${JSON.stringify(ciArtifact)}];
-globalThis.fetch = async url => {
-  const route = new URL(url);
-  if (route.hostname === "api.example") {
-    if (route.pathname.endsWith("/jobs")) return Response.json({ jobs });
-    if (route.pathname.endsWith("/artifacts")) return Response.json({ artifacts });
-    if (route.pathname.endsWith("/actions/runs/5")) return Response.json(run);
-  }
-  throw new Error("Unexpected request: " + url);
-};
-`);
-  const detect = () => execFileSync(process.execPath, ["--import", mock, path.resolve("scripts/release-ci.mjs"), "detect"], {
-    cwd, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"],
-    env: {
+  await bumpVersion(cwd, "0.4.5");
+  git(cwd, "commit", "--allow-empty", "-m", "follow-up in the same push");
+  const bumped = git(cwd, "rev-parse", "HEAD");
+  git(cwd, "push", "origin", "main");
+
+  const workflow = await readFile(path.resolve(".github/workflows/ci.yml"), "utf8");
+  const steps = jobSection(workflow, "verify").split(/^ {6}- /m);
+  const sourceCheckout = steps.find(step => /^ {10}path: source$/m.test(step));
+  assert.match(sourceCheckout ?? "", /^ {10}fetch-depth: 0$/m, "CI must fetch the complete source history");
+  const packStep = steps.find(step => /^ {8}id: pack$/m.test(step));
+  assert.match(packStep ?? "", /^ {10}BEFORE_SHA: \$\{\{ github\.event\.before \}\}$/m);
+
+  for (const [label, event, before, sha, expected] of [
+    ["pull request with a version bump", "pull_request", "", bumped, "check"],
+    ["unchanged-version main push", "push", initial, unchanged, "check"],
+    ["multi-commit main push with a version bump", "push", unchanged, bumped, "release"],
+  ]) await t.test(label, async () => {
+    const work = await mkdtemp(path.join(root, "ci-"));
+    const checkout = path.join(work, "source"), directory = path.join(work, "artifact");
+    // Use Git's transport so objects excluded by a shallow fetch cannot be shared locally.
+    git(work, "clone", "--no-local", "--branch", "main", remote, checkout);
+    git(checkout, "checkout", "--detach", sha);
+    const packOutput = path.join(work, "pack-output");
+    const env = {
       ...process.env, GITHUB_REPOSITORY: repository, GITHUB_REPOSITORY_ID: "123", GITHUB_SHA: sha,
-      GITHUB_API_URL: "https://api.example", GITHUB_EVENT_PATH: event, GITHUB_OUTPUT: output, GITHUB_STEP_SUMMARY: "",
-      GITHUB_EVENT_NAME: "workflow_run", CI_RUN_ID: "", RELEASE_SHA: "",
-    },
+      GITHUB_RUN_ID: "5", GITHUB_RUN_ATTEMPT: "1", GITHUB_STEP_SUMMARY: "", PACKAGE_DIR: directory,
+    };
+    const cli = (command, vars, imports = []) => execFileSync(process.execPath, [
+      ...imports, path.resolve("scripts/release-ci.mjs"), command,
+    ], { cwd: checkout, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"], env: { ...env, ...vars } });
+    cli("pack", { GITHUB_EVENT_NAME: event, BEFORE_SHA: before, GITHUB_OUTPUT: packOutput });
+    assert.equal(await readFile(packOutput, "utf8"), `kind=${expected}\n`);
+    await verifyTarball({ directory, repository, pkg: await packageInfo(checkout), evidence: { sha, runId: "5", builtAttempt: "1" } });
+    if (event === "pull_request") return;
+
+    const record = ciRecord({ id: 5, attempt: 1, sha, repositoryName: repository, kind: expected });
+    const eventFile = path.join(work, "event.json"), mock = path.join(work, "mock.mjs");
+    const output = path.join(work, "detect-output");
+    await writeFile(eventFile, JSON.stringify({ action: "completed", workflow_run: record.run }));
+    await writeFile(mock, mockFetchSource({ records: [record], latest: expected === "check" ? null : "0.4.4" }));
+    const apiEnv = { GITHUB_API_URL: "https://api.example", GITHUB_EVENT_PATH: eventFile, GITHUB_OUTPUT: output };
+    const stdout = cli("detect", { ...apiEnv, GITHUB_EVENT_NAME: "workflow_run" }, ["--import", mock]);
+    if (expected === "check") {
+      assert.match(stdout, /did not change the package version/);
+      await assert.rejects(readFile(output), { code: "ENOENT" });
+    } else {
+      assert.equal(await readFile(output, "utf8"), `ci_run_id=5\nci_attempt=1\nartifact_id=6\nsha=${sha}\n`);
+    }
+
+    const authorize = () => cli("authorize", {
+      ...apiEnv, CI_RUN_ID: "5", CI_ATTEMPT: "1", ARTIFACT_ID: "6", RELEASE_SHA: sha,
+    }, ["--import", mock]);
+    if (expected === "check") {
+      assert.throws(authorize, error => /did not produce a release artifact/.test(error.stderr));
+    } else {
+      authorize();
+      assert.equal((await json(`${directory}-evidence.json`)).sha, sha);
+    }
   });
-  assert.match(detect(), /did not change the package version/);
-  await assert.rejects(readFile(output), { code: "ENOENT" });
 });
 
 test("historical dispatch recovery gets its source SHA from its bound artifact name", async t => {
@@ -540,7 +567,7 @@ globalThis.fetch = async url => {
       return releases.includes(tag) ? Response.json({ tag_name: tag }) : new Response(null, { status: 404 });
     }
   }
-  if (route.hostname === "registry.npmjs.org") {
+  if (route.hostname === "registry.npmjs.org" && latest !== null) {
     if (pathname.endsWith("/latest")) return Response.json({ version: latest });
     const requested = decodeURIComponent(pathname.split("/").at(-1));
     return versions.includes(requested) ? Response.json({ version: requested }) : new Response(null, { status: 404 });
@@ -882,8 +909,8 @@ function jobSection(workflow, name) {
 test("CI retests a historical commit with the trusted controller and its own source", async () => {
   const workflow = await readFile(path.resolve(".github/workflows/ci.yml"), "utf8");
   const verify = jobSection(workflow, "verify");
-  assert.ok(verify.includes("name: Check out the trusted CI controller"));
-  assert.ok(verify.includes("ref: ${{ github.sha }}"));
+  const controller = verify.split(/^ {6}- /m).find(step => /^ {10}ref: \$\{\{ github\.sha \}\}$/m.test(step));
+  assert.match(controller ?? "", /^ {10}fetch-depth: 0$/m, "Historical dispatch must see main's first-parent history");
   assert.ok(verify.includes("ref: ${{ steps.source.outputs.sha }}"));
   assert.ok(verify.includes("path: source"));
   assert.ok(verify.includes('node "$GITHUB_WORKSPACE/scripts/release-ci.mjs" pack'));

@@ -59,7 +59,7 @@ jobs:
         uses: actions/checkout@v6
         with:
           ref: ${{ github.sha }}
-          fetch-depth: ${{ github.event_name == 'pull_request' && 1 || 0 }}
+          fetch-depth: 0
           persist-credentials: false
       - name: Select the exact source commit
         id: source
@@ -83,7 +83,7 @@ jobs:
         with:
           ref: ${{ steps.source.outputs.sha }}
           # A push compares before/after versions, so it needs the pushed range.
-          fetch-depth: ${{ github.event_name == 'push' && 0 || 1 }}
+          fetch-depth: 0
           persist-credentials: false
           path: source
       - uses: actions/setup-node@v6
