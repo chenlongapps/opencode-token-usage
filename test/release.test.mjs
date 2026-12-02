@@ -4,9 +4,9 @@ import { appendFile, mkdtemp, mkdir, readFile, readdir, rm, writeFile } from "no
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { test } from "node:test";
-import { assertNewer, git, nextPatch, PRICE_RELEASE_FILES, preparePriceRelease, priceReleaseState, registryVersion, verifyPublished } from "../scripts/release.mjs";
+import { assertNewer, git, nextPatch, packageInfo, PRICE_RELEASE_FILES, preparePriceRelease, priceReleaseState, registryVersion, verifyPublished } from "../scripts/release.mjs";
 import { requiredSmokeJobNames } from "../scripts/compatibility.mjs";
-import { ciEvidence, ensureTag, packForCI, publicationState, releaseKind, trustedCI, verifyTarball } from "../scripts/release-ci.mjs";
+import { ciEvidence, ensureTag, findEvidence, packForCI, publicationState, releaseKind, trustedCI, verifyTarball } from "../scripts/release-ci.mjs";
 
 const name = "@test/prices";
 const json = async file => JSON.parse(await readFile(file, "utf8"));
@@ -136,6 +136,29 @@ test("the real CI pack emits source-bound bytes, restores the manifest, and refu
   await assert.rejects(packForCI(args), /matching names and versions/);
 });
 
+test("a historical source without the current CI tooling is packed by the trusted controller", async t => {
+  const { cwd, root } = await repo(t, "@test/historical");
+  const sha = await bumpVersion(cwd, "0.4.6");
+  for (const file of [".github/actions/opencode-smoke/action.yml", "scripts/compatibility.mjs", "scripts/release-ci.mjs"]) {
+    await assert.rejects(readFile(path.join(cwd, file)), { code: "ENOENT" });
+  }
+  const directory = path.join(root, "artifact");
+  assert.deepEqual(await packForCI({
+    cwd, directory, repository: "test/project", runId: "42", attempt: "1", event: "workflow_dispatch",
+  }), { kind: "release" });
+  assert.equal(git(cwd, "status", "--porcelain"), "");
+  const manifest = await json(path.join(directory, "release.json"));
+  assert.equal(manifest.sha, sha);
+  assert.equal(manifest.runId, "42");
+  const packed = JSON.parse(execFileSync("tar", ["-xOzf", path.join(directory, "package.tgz"), "package/package.json"], { encoding: "utf8" }));
+  assert.equal(packed.version, "0.4.6");
+  assert.equal(packed.gitHead, sha);
+  assert.notEqual((await json(path.resolve("package.json"))).version, packed.version, "the controller must pack the target source, not itself");
+  await assert.doesNotReject(verifyTarball({
+    directory, repository: "test/project", pkg: await packageInfo(cwd), evidence: { sha, runId: "42", builtAttempt: "1" },
+  }));
+});
+
 function ciFixture() {
   const repository = { id: 123, full_name: "test/project" };
   const sha = "a".repeat(40);
@@ -201,6 +224,163 @@ test("CI evidence binds push artifacts to head_sha and dispatch artifacts to the
   assert.equal(dispatchEvidence.sha, sourceSha);
   assert.equal(dispatchEvidence.headSha, dispatchHead);
   await assert.rejects(ciEvidence(api(jobs, [{ ...artifact, name: `npm-package-1-release-${"c".repeat(39)}g` }]), run, context), /Invalid npm artifact source/);
+});
+
+const digest = `sha256:${"b".repeat(64)}`;
+
+function ciRecord({ id, sha = "a".repeat(40), event = "push", attempt = 2, artifactSha = sha, kind = "release",
+  expired = false, artifactDigest = digest, jobs, artifacts = true, repositoryName = "test/project" }) {
+  const repository = { id: 123, full_name: repositoryName };
+  const dispatchHead = "d".repeat(40);
+  const headSha = event === "workflow_dispatch" ? dispatchHead : sha;
+  const run = {
+    id, run_attempt: attempt, repository, head_repository: repository, head_branch: "main", event,
+    path: ".github/workflows/ci.yml", head_sha: headSha, workflow_id: 11, status: "completed", conclusion: "success",
+  };
+  const jobList = jobs ?? ["verify", ...requiredSmokeJobNames()].map(name => ({
+    name, conclusion: "success", head_sha: headSha, run_attempt: attempt,
+  }));
+  const artifactList = artifacts ? [{
+    id: id + 1, name: `npm-package-${attempt}-${kind}-${artifactSha}`, expired, digest: artifactDigest,
+    workflow_run: { id, repository_id: 123, head_repository_id: 123, head_branch: "main", head_sha: headSha },
+  }] : [];
+  return { run, jobs: jobList, artifacts: artifactList };
+}
+
+function workflowApi(records) {
+  return async route => {
+    if (route.startsWith("actions/workflows/ci.yml/runs")) {
+      const dispatched = route.includes("event=workflow_dispatch");
+      return { workflow_runs: records.map(record => record.run).filter(run => run.event === (dispatched ? "workflow_dispatch" : "push")) };
+    }
+    const runId = /^actions\/runs\/(\d+)$/.exec(route)?.[1];
+    if (runId) return records.find(record => String(record.run.id) === runId)?.run;
+    const jobsId = /^actions\/runs\/(\d+)\/jobs/.exec(route)?.[1];
+    if (jobsId) return { jobs: records.find(record => String(record.run.id) === jobsId)?.jobs ?? [] };
+    const artifactsId = /^actions\/runs\/(\d+)\/artifacts/.exec(route)?.[1];
+    if (artifactsId) return { artifacts: records.find(record => String(record.run.id) === artifactsId)?.artifacts ?? [] };
+    throw new Error(`Unexpected API route: ${route}`);
+  };
+}
+
+function evidenceEnvironment(t) {
+  const saved = { repository: process.env.GITHUB_REPOSITORY, id: process.env.GITHUB_REPOSITORY_ID };
+  process.env.GITHUB_REPOSITORY = "test/project";
+  process.env.GITHUB_REPOSITORY_ID = "123";
+  t.after(() => {
+    for (const [key, value] of [["GITHUB_REPOSITORY", saved.repository], ["GITHUB_REPOSITORY_ID", saved.id]]) {
+      if (value === undefined) delete process.env[key]; else process.env[key] = value;
+    }
+  });
+}
+
+test("a historical CI record missing newly required smoke jobs is skipped, not fatal", async t => {
+  evidenceEnvironment(t);
+  const sha = "a".repeat(40), logs = [];
+  const old = ciRecord({
+    id: 46511126096, sha,
+    jobs: ["verify", "smoke (2.0.28)", "smoke (2.3.0)"].map(name => ({ name, conclusion: "success", head_sha: sha, run_attempt: 2 })),
+  });
+  const valid = ciRecord({ id: 7, sha });
+  const evidence = await findEvidence(workflowApi([old, valid]), sha, { log: async message => logs.push(message) });
+  assert.equal(evidence.runId, "7");
+  assert.equal(evidence.artifactId, "8");
+  assert.ok(logs.some(message => /Skipping CI run 46511126096/.test(message) && /smoke \(2\.1\.4\)/.test(message)),
+    `expected a diagnostic skip, got ${logs.join(" | ")}`);
+});
+
+test("only the CI records that match the current gate can authorize a release", async t => {
+  evidenceEnvironment(t);
+  const sha = "a".repeat(40), other = "b".repeat(40), logs = [];
+  const expired = ciRecord({ id: 9, sha, expired: true });
+  const valid = ciRecord({ id: 11, sha });
+  const evidence = await findEvidence(workflowApi([expired, valid]), sha, { log: async message => logs.push(message) });
+  assert.equal(evidence.runId, "11");
+  assert.ok(logs.some(message => /Skipping CI run 9: its npm package artifact has expired/.test(message)));
+
+  // Dispatch artifacts carry their source SHA in the artifact name, not head_sha.
+  const dispatchLogs = [];
+  assert.equal(await findEvidence(workflowApi([ciRecord({ id: 12, sha, event: "workflow_dispatch", artifactSha: other })],),
+    sha, { log: async message => dispatchLogs.push(message) }), undefined);
+  assert.ok(dispatchLogs.some(message => /Skipping CI run 12: its npm package was built from/.test(message)));
+  assert.equal((await findEvidence(workflowApi([ciRecord({ id: 13, sha, event: "workflow_dispatch" })]),
+    sha, { log: async () => {} })).runId, "13");
+});
+
+test("a dispatch artifact that does not name its source commit is unattributable, not tampered", async t => {
+  evidenceEnvironment(t);
+  const sha = "a".repeat(40), logs = [];
+  const legacy = ciRecord({ id: 30, sha, event: "workflow_dispatch" });
+  legacy.artifacts[0].name = "npm-package-2-release";
+  assert.equal(await findEvidence(workflowApi([legacy]), sha, { log: async message => logs.push(message) }), undefined);
+  assert.match(logs.join("\n"), /Skipping CI run 30 .*does not identify its source commit/);
+  await assert.rejects(ciEvidence(workflowApi([legacy]), legacy.run, { repository: "test/project", repositoryId: "123", runId: "30", attempt: "2" }),
+    /does not identify its source commit/);
+});
+
+test("a named CI run that cannot authorize falls back to fresh CI for its commit", async t => {
+  const repository = "chenlongapps/opencode-token-usage";
+  const { cwd, root } = await repo(t, `@${repository}`);
+  const sha = await bumpVersion(cwd, "0.4.5");
+  git(cwd, "push", "origin", "main");
+  const stale = ciRecord({
+    id: 40, sha, repositoryName: repository,
+    jobs: ["verify", "smoke (2.0.28)", "smoke (2.3.0)"].map(name => ({ name, conclusion: "success", head_sha: sha, run_attempt: 2 })),
+  });
+  const mock = path.join(root, "mock.mjs"), output = path.join(root, "outputs");
+  await writeFile(mock, mockFetchSource({ records: [stale] }));
+  const stdout = execFileSync(process.execPath, ["--import", mock, path.resolve("scripts/release-ci.mjs"), "detect"], {
+    cwd, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"],
+    env: {
+      ...process.env, GITHUB_REPOSITORY: repository, GITHUB_REPOSITORY_ID: "123", GITHUB_SHA: sha,
+      GITHUB_API_URL: "https://api.example", GITHUB_OUTPUT: output, GITHUB_STEP_SUMMARY: "",
+      GITHUB_EVENT_NAME: "workflow_dispatch", CI_RUN_ID: "40", RELEASE_SHA: "",
+    },
+  });
+  assert.match(stdout, /CI run 40 cannot authorize a release: .*missing a successful smoke \(2\.1\.4\)/);
+  assert.equal(await readFile(output, "utf8"), `recheck=true\nsha=${sha}\n`);
+});
+
+test("without a usable CI record the release requests fresh CI for the same commit", async t => {
+  evidenceEnvironment(t);
+  const sha = "a".repeat(40), logs = [];
+  const old = ciRecord({
+    id: 46511126096, sha,
+    jobs: ["verify", "smoke (2.0.28)", "smoke (2.3.0)"].map(name => ({ name, conclusion: "success", head_sha: sha, run_attempt: 2 })),
+  });
+  assert.equal(await findEvidence(workflowApi([old]), sha, { log: async message => logs.push(message) }), undefined);
+  assert.match(logs.join("\n"), /Skipping CI run 46511126096 .*missing a successful smoke \(2\.1\.4\)/);
+  assert.match(logs.join("\n"), /No CI run can authorize .*1 unusable record\(s\) skipped/);
+});
+
+test("API failures and artifact integrity anomalies abort instead of being skipped", async t => {
+  evidenceEnvironment(t);
+  const sha = "a".repeat(40);
+  // A registry lookup failure is not missing test evidence.
+  await assert.rejects(
+    findEvidence(async () => { throw new Error("GitHub API actions/workflows/ci.yml/runs: HTTP 502"); }, sha, { log: async () => {} }),
+    /HTTP 502/,
+  );
+  // A tampered or unbound artifact must stop the release even when a later run looks usable.
+  const tampered = ciRecord({ id: 14, sha, artifactDigest: "" });
+  const valid = ciRecord({ id: 16, sha });
+  await assert.rejects(findEvidence(workflowApi([tampered, valid]), sha, { log: async () => {} }), /Invalid npm artifact source/);
+  const foreignName = ciRecord({ id: 15, sha, artifactSha: "c".repeat(40) });
+  await assert.rejects(findEvidence(workflowApi([foreignName, valid]), sha, { log: async () => {} }), /Invalid npm artifact source/);
+});
+
+test("a fixed compatibility failure blocks the release while latest-stable failures do not", async t => {
+  evidenceEnvironment(t);
+  const sha = "a".repeat(40), { run, context } = ciFixture();
+  const api = (jobs, artifacts = []) => async route => route.includes("/jobs?filter=latest") ? { jobs } : { artifacts };
+  const failed = name => ciFixture().jobs.map(job => job.name === name ? { ...job, conclusion: "failure" } : job);
+  await assert.rejects(ciEvidence(api(failed("smoke (2.1.4)")), run, context), /did not pass smoke \(2\.1\.4\)/);
+  await assert.rejects(findEvidence(workflowApi([
+    ciRecord({ id: 15, sha, jobs: failed("smoke (2.2.7)") }),
+    ciRecord({ id: 16, sha }),
+  ]), sha, { log: async () => {} }), /did not pass smoke \(2\.2\.7\)/);
+  const latestOnly = [...ciFixture().jobs, { name: "smoke (2.4.3)", conclusion: "failure", head_sha: sha, run_attempt: 2 }];
+  assert.equal((await ciEvidence(api(latestOnly, [ciFixture().artifact]), run, context)).artifactId, "6");
 });
 
 test("CI/CD behavior does not depend on Actions display metadata", async () => {
@@ -331,6 +511,111 @@ globalThis.fetch = async url => {
     },
   });
   assert.equal(await readFile(output, "utf8"), `recheck=true\nsha=${sha}\n`);
+});
+
+function mockFetchSource({ records = [], versions = [], latest = "0.4.4", releases = [] } = {}) {
+  return `
+const records = ${JSON.stringify(records)};
+const versions = ${JSON.stringify(versions)};
+const latest = ${JSON.stringify(latest)};
+const releases = ${JSON.stringify(releases)};
+globalThis.fetch = async url => {
+  const route = new URL(url), pathname = route.pathname;
+  if (route.hostname === "api.example") {
+    if (pathname.endsWith("/actions/workflows/ci.yml/runs")) {
+      const event = route.searchParams.get("event") ?? "push";
+      return Response.json({ workflow_runs: records.map(record => record.run).filter(run => run.event === event) });
+    }
+    const jobs = /^\\/repos\\/[^/]+\\/[^/]+\\/actions\\/runs\\/(\\d+)\\/jobs$/.exec(pathname);
+    if (jobs) return Response.json({ jobs: records.find(record => String(record.run.id) === jobs[1])?.jobs ?? [] });
+    const artifacts = /^\\/repos\\/[^/]+\\/[^/]+\\/actions\\/runs\\/(\\d+)\\/artifacts$/.exec(pathname);
+    if (artifacts) return Response.json({ artifacts: records.find(record => String(record.run.id) === artifacts[1])?.artifacts ?? [] });
+    const run = /^\\/repos\\/[^/]+\\/[^/]+\\/actions\\/runs\\/(\\d+)$/.exec(pathname);
+    if (run) {
+      const record = records.find(item => String(item.run.id) === run[1]);
+      if (record) return Response.json(record.run);
+    }
+    if (pathname.includes("/releases/tags/")) {
+      const tag = decodeURIComponent(pathname.split("/").at(-1));
+      return releases.includes(tag) ? Response.json({ tag_name: tag }) : new Response(null, { status: 404 });
+    }
+  }
+  if (route.hostname === "registry.npmjs.org") {
+    if (pathname.endsWith("/latest")) return Response.json({ version: latest });
+    const requested = decodeURIComponent(pathname.split("/").at(-1));
+    return versions.includes(requested) ? Response.json({ version: requested }) : new Response(null, { status: 404 });
+  }
+  throw new Error("Unexpected request: " + url);
+};
+`;
+}
+
+test("a historical CI record that predates the matrix requests fresh CI instead of aborting", async t => {
+  const repository = "chenlongapps/opencode-token-usage";
+  const { cwd, root } = await repo(t, `@${repository}`);
+  const sha = await bumpVersion(cwd, "0.4.5");
+  git(cwd, "push", "origin", "main");
+  const stale = ciRecord({
+    id: 46511126096, sha, repositoryName: repository,
+    jobs: ["verify", "smoke (2.0.28)", "smoke (2.3.0)"].map(name => ({ name, conclusion: "success", head_sha: sha, run_attempt: 2 })),
+  });
+  const mock = path.join(root, "mock.mjs"), output = path.join(root, "outputs");
+  await writeFile(mock, mockFetchSource({ records: [stale] }));
+  const stdout = execFileSync(process.execPath, ["--import", mock, path.resolve("scripts/release-ci.mjs"), "detect"], {
+    cwd, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"],
+    env: {
+      ...process.env, GITHUB_REPOSITORY: repository, GITHUB_REPOSITORY_ID: "123", GITHUB_SHA: sha,
+      GITHUB_API_URL: "https://api.example", GITHUB_OUTPUT: output, GITHUB_STEP_SUMMARY: "",
+      GITHUB_EVENT_NAME: "workflow_dispatch", CI_RUN_ID: "", RELEASE_SHA: sha,
+    },
+  });
+  assert.match(stdout, /Skipping CI run 46511126096 .*missing a successful smoke \(2\.1\.4\)/);
+  assert.equal(await readFile(output, "utf8"), `recheck=true\nsha=${sha}\n`);
+});
+
+test("a release reuses the first CI record that satisfies the current matrix", async t => {
+  const repository = "chenlongapps/opencode-token-usage";
+  const { cwd, root } = await repo(t, `@${repository}`);
+  const sha = await bumpVersion(cwd, "0.4.5");
+  git(cwd, "push", "origin", "main");
+  const stale = ciRecord({
+    id: 20, sha, repositoryName: repository,
+    jobs: ["verify", "smoke (2.0.28)", "smoke (2.3.0)"].map(name => ({ name, conclusion: "success", head_sha: sha, run_attempt: 2 })),
+  });
+  const valid = ciRecord({ id: 21, sha, repositoryName: repository });
+  const mock = path.join(root, "mock.mjs"), output = path.join(root, "outputs");
+  await writeFile(mock, mockFetchSource({ records: [stale, valid] }));
+  const stdout = execFileSync(process.execPath, ["--import", mock, path.resolve("scripts/release-ci.mjs"), "detect"], {
+    cwd, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"],
+    env: {
+      ...process.env, GITHUB_REPOSITORY: repository, GITHUB_REPOSITORY_ID: "123", GITHUB_SHA: sha,
+      GITHUB_API_URL: "https://api.example", GITHUB_OUTPUT: output, GITHUB_STEP_SUMMARY: "",
+      GITHUB_EVENT_NAME: "workflow_dispatch", CI_RUN_ID: "", RELEASE_SHA: sha,
+    },
+  });
+  assert.match(stdout, /Skipping CI run 20 .*missing a successful smoke \(2\.1\.4\)/);
+  assert.equal(await readFile(output, "utf8"), `ci_run_id=21\nci_attempt=2\nartifact_id=22\nsha=${sha}\n`);
+});
+
+test("re-running an already published release is a no-op and never moves the tag", async t => {
+  const repository = "chenlongapps/opencode-token-usage";
+  const { cwd, root } = await repo(t, `@${repository}`);
+  const sha = await bumpVersion(cwd, "0.4.5");
+  git(cwd, "push", "origin", "main");
+  await ensureTag(cwd, sha, "v0.4.5");
+  const mock = path.join(root, "mock.mjs"), output = path.join(root, "outputs");
+  await writeFile(mock, mockFetchSource({ versions: ["0.4.5"], latest: "0.4.5", releases: ["v0.4.5"] }));
+  const detect = () => execFileSync(process.execPath, ["--import", mock, path.resolve("scripts/release-ci.mjs"), "detect"], {
+    cwd, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"],
+    env: {
+      ...process.env, GITHUB_REPOSITORY: repository, GITHUB_REPOSITORY_ID: "123", GITHUB_SHA: sha,
+      GITHUB_API_URL: "https://api.example", GITHUB_OUTPUT: output, GITHUB_STEP_SUMMARY: "",
+      GITHUB_EVENT_NAME: "workflow_dispatch", CI_RUN_ID: "", RELEASE_SHA: sha,
+    },
+  });
+  for (let attempt = 0; attempt < 2; attempt += 1) assert.match(detect(), /already has a matching tag and GitHub Release/);
+  await assert.rejects(readFile(output), { code: "ENOENT" });
+  assert.equal(git(cwd, "rev-parse", "v0.4.5^{commit}"), sha);
 });
 
 test("registry reconciliation skips identical publications, rejects foreign bytes, and cannot roll latest back", async () => {
@@ -584,4 +869,40 @@ test("the registry verification CLI reports failed validation and visible public
   assert.match(log, /verification failed: timeoutMs must be an integer/);
   assert.match(log, /verification failed: npm registry verification timed out/);
   assert.match(log, /Verified @test\/prices@0.4.4 on npm \(latest\)/);
+});
+
+function jobSection(workflow, name) {
+  const lines = workflow.split("\n");
+  const start = lines.findIndex(line => line === `  ${name}:`);
+  assert.ok(start >= 0, `missing ${name} job`);
+  const end = lines.findIndex((line, index) => index > start && /^ {2}[a-z][a-z-]*:$/.test(line));
+  return lines.slice(start, end < 0 ? undefined : end).join("\n");
+}
+
+test("CI retests a historical commit with the trusted controller and its own source", async () => {
+  const workflow = await readFile(path.resolve(".github/workflows/ci.yml"), "utf8");
+  const verify = jobSection(workflow, "verify");
+  assert.ok(verify.includes("name: Check out the trusted CI controller"));
+  assert.ok(verify.includes("ref: ${{ github.sha }}"));
+  assert.ok(verify.includes("ref: ${{ steps.source.outputs.sha }}"));
+  assert.ok(verify.includes("path: source"));
+  assert.ok(verify.includes('node "$GITHUB_WORKSPACE/scripts/release-ci.mjs" pack'));
+  assert.ok(!verify.includes("run: node scripts/release-ci.mjs pack"), "the controller must not be taken from the source commit");
+  assert.ok(verify.includes("working-directory: source"));
+
+  const smoke = jobSection(workflow, "smoke");
+  assert.ok(smoke.includes("name: Check out the trusted CI controller"));
+  assert.ok(smoke.includes("ref: ${{ needs.verify.outputs.sha }}"));
+  assert.ok(smoke.includes("path: source"));
+  assert.ok(smoke.includes("source_path: source"));
+
+  const report = jobSection(workflow, "compatibility-report");
+  assert.ok(!report.includes("needs.verify.outputs.sha"));
+  assert.ok(report.includes("node scripts/compatibility.mjs report"));
+
+  const action = await readFile(path.resolve(".github/actions/opencode-smoke/action.yml"), "utf8");
+  assert.ok(action.includes("source_path:"));
+  assert.ok(action.includes("SMOKE_SOURCE: ${{ github.workspace }}/${{ inputs.source_path }}"));
+  const smokeScript = await readFile(path.resolve("scripts/smoke.mjs"), "utf8");
+  assert.ok(smokeScript.includes("process.env.SMOKE_SOURCE"));
 });

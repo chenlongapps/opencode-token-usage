@@ -17,6 +17,20 @@ const integrityPattern = /^sha512-[A-Za-z0-9+/]{86}==$/;
 // reported separately and never appear here.
 const requiredJobs = ["verify", ...requiredSmokeJobNames()];
 
+/**
+ * A real CI run that cannot authorize a release: a newer required job is absent,
+ * its package artifact is gone, or it was built from another commit. Historical
+ * records may legitimately fail these checks, so callers that search history
+ * skip them. Everything else (API failures, artifact tampering, untrusted
+ * repositories) is a plain Error and must abort the release.
+ */
+export class EvidenceGap extends Error {
+  constructor(message) {
+    super(message);
+    this.name = "EvidenceGap";
+  }
+}
+
 function requireSha(sha) {
   if (!shaPattern.test(sha ?? "")) throw new Error("Expected a full, lowercase commit SHA");
   return sha;
@@ -108,10 +122,14 @@ export async function ciEvidence(api, run, context) {
   const { jobs } = await api(`actions/runs/${runId}/jobs?filter=latest&per_page=100`);
   const completed = requiredJobs.map(name => {
     const matches = jobs.filter(job => job.name === name);
-    if (matches.length !== 1 || matches[0].conclusion !== "success" || matches[0].head_sha !== headSha) {
-      throw new Error(`CI run ${runId} is missing a successful ${name} job`);
-    }
-    return matches[0];
+    // Runs created before a fixed host was added cannot provide this evidence.
+    if (!matches.length) throw new EvidenceGap(`CI run ${runId} is missing a successful ${name} job`);
+    if (matches.length !== 1) throw new Error(`CI run ${runId} has ${matches.length} ${name} jobs`);
+    const [job] = matches;
+    if (job.head_sha !== headSha) throw new Error(`CI run ${runId} ran ${name} against ${job.head_sha}, not ${headSha}`);
+    // A fixed host that ran and failed is a release-gate failure, not missing evidence.
+    if (job.conclusion !== "success") throw new Error(`CI run ${runId} did not pass ${name} (${job.conclusion})`);
+    return job;
   });
   // "Re-run failed jobs" can reuse verify from an earlier attempt of the same run.
   const builtAttempt = requireId(completed[0].run_attempt, "CI build attempt");
@@ -128,12 +146,15 @@ export async function ciEvidence(api, run, context) {
   if (candidates.length !== 1) throw new Error(`Invalid npm artifact source for CI run ${runId}`);
   const [artifact] = candidates;
   const namedSource = /^npm-package-(\d+)-(release|check)-([0-9a-f]{40})$/.exec(artifact.name);
-  const legacyPush = /^npm-package-(\d+)-(release|check)$/.exec(artifact.name);
-  if ((!namedSource && (run.event !== "push" || !legacyPush)) ||
-      (namedSource?.[1] ?? legacyPush?.[1]) !== builtAttempt) {
-    throw new Error(`Invalid npm artifact source for CI run ${runId}`);
+  const legacyName = /^npm-package-(\d+)-(release|check)$/.exec(artifact.name);
+  if (!namedSource && !legacyName) throw new Error(`Invalid npm artifact source for CI run ${runId}`);
+  if ((namedSource?.[1] ?? legacyName?.[1]) !== builtAttempt) throw new Error(`Invalid npm artifact source for CI run ${runId}`);
+  if (!namedSource && run.event !== "push") {
+    // A dispatch's head_sha is its workflow ref; only the artifact name can
+    // identify the source. A legacy name cannot be attributed to any commit.
+    throw new EvidenceGap(`CI run ${runId} has an npm package artifact that does not identify its source commit`);
   }
-  const kind = namedSource?.[2] ?? legacyPush?.[2];
+  const kind = namedSource?.[2] ?? legacyName?.[2];
   const sha = namedSource?.[3] ?? headSha;
   const owner = artifact.workflow_run;
   if ((run.event === "push" && sha !== headSha) || typeof artifact.expired !== "boolean" ||
@@ -142,7 +163,7 @@ export async function ciEvidence(api, run, context) {
       (!artifact.expired && !/^sha256:[a-f0-9]{64}$/.test(artifact.digest ?? ""))) {
     throw new Error(`Invalid npm artifact source for CI run ${runId}`);
   }
-  if (artifact.expired) return { sha, headSha, runId, attempt: String(run.run_attempt), builtAttempt, kind };
+  if (artifact.expired) return { sha, headSha, runId, attempt: String(run.run_attempt), builtAttempt, kind, expired: true };
   return {
     sha, headSha, runId, attempt: String(run.run_attempt), builtAttempt,
     artifactId: requireId(artifact.id, "artifact ID"), kind,
@@ -158,33 +179,66 @@ function context(runId, attempt) {
   };
 }
 
-async function evidenceForRun(runId, attempt, upstream) {
+async function evidenceForRun(api, runId, attempt, upstream) {
   const expected = context(runId, attempt);
-  const run = await github(`actions/runs/${expected.runId}`);
+  const run = await api(`actions/runs/${expected.runId}`);
   if (upstream && (run.head_sha !== upstream.head_sha || run.event !== upstream.event || run.workflow_id !== upstream.workflow_id)) {
     throw new Error("workflow_run payload does not match the current CI run");
   }
-  return ciEvidence(github, run, expected);
+  return ciEvidence(api, run, expected);
 }
 
-async function findEvidence(sha) {
+/**
+ * Find a successful main CI run that can authorize a release for this commit.
+ * Runs predating the current compatibility matrix or whose artifact is gone are
+ * reported and skipped; API, integrity and trust failures abort immediately.
+ */
+export async function findEvidence(api, sha, { log = note } = {}) {
+  const requested = requireSha(sha);
   const route = "actions/workflows/ci.yml/runs?branch=main&status=success&per_page=100";
-  const sameHead = await github(`${route}&head_sha=${sha}`);
-  for (const run of sameHead.workflow_runs) {
-    if (!["push", "workflow_dispatch"].includes(run.event)) continue;
-    const evidence = await evidenceForRun(run.id, run.run_attempt);
-    if (evidence.sha === sha && evidence.artifactId) return evidence;
-  }
+  const candidates = [];
+  const sameHead = await api(`${route}&head_sha=${requested}`);
+  candidates.push(...sameHead.workflow_runs);
   // A dispatch's head_sha is its workflow ref, so inspect its source-bound artifact name.
   for (let page = 1; page <= 10; page++) {
-    const dispatched = await github(`${route}&event=workflow_dispatch&page=${page}`);
-    for (const run of dispatched.workflow_runs) {
-      if (run.event !== "workflow_dispatch") continue;
-      const evidence = await evidenceForRun(run.id, run.run_attempt);
-      if (evidence.sha === sha && evidence.artifactId) return evidence;
-    }
+    const dispatched = await api(`${route}&event=workflow_dispatch&page=${page}`);
+    candidates.push(...dispatched.workflow_runs);
     if (dispatched.workflow_runs.length < 100) break;
   }
+  const seen = new Set();
+  let skipped = 0;
+  for (const run of candidates) {
+    const id = String(run.id);
+    if (seen.has(id) || !["push", "workflow_dispatch"].includes(run.event)) continue;
+    seen.add(id);
+    let evidence;
+    try {
+      evidence = await evidenceForRun(api, run.id, run.run_attempt);
+    } catch (error) {
+      // Only insufficient or unusable evidence may be skipped. API outages,
+      // untrusted runs and tampered artifacts stay fatal.
+      if (!(error instanceof EvidenceGap)) throw error;
+      skipped += 1;
+      await log(`Skipping CI run ${id} (attempt ${run.run_attempt}): ${error.message}`);
+      continue;
+    }
+    if (!evidence.sha) {
+      await log(`Skipping CI run ${id}: it does not identify its source commit`);
+      continue;
+    }
+    if (evidence.sha !== requested) {
+      await log(`Skipping CI run ${id}: its npm package was built from ${evidence.sha}`);
+      continue;
+    }
+    if (!evidence.artifactId) {
+      await log(`Skipping CI run ${id}: ${evidence.expired ? "its npm package artifact has expired" : "it has no npm package artifact"}`);
+      continue;
+    }
+    await log(`Using CI run ${id} (attempt ${evidence.attempt}) for ${requested}`);
+    return evidence;
+  }
+  await log(`No CI run can authorize ${requested}${skipped ? ` (${skipped} unusable record(s) skipped)` : ""}.`);
+  return undefined;
 }
 
 async function detect(cwd) {
@@ -196,16 +250,36 @@ async function detect(cwd) {
     const { action, workflow_run: upstream } = JSON.parse(await readFile(GITHUB_EVENT_PATH, "utf8"));
     if (action !== "completed") throw new Error("Expected a completed workflow_run event");
     trustedCI(upstream, context(upstream.id, upstream.run_attempt));
-    evidence = await evidenceForRun(upstream.id, upstream.run_attempt, upstream);
-    if (!evidence.sha) throw new Error("The CI run does not identify its source commit; recover using the exact SHA.");
-    if (evidence.kind === "check") return note("The main push did not change the package version.");
-    if (!evidence.artifactId) throw new Error("No live CI package artifact. Run Auto release manually with the exact SHA.");
-    sha = evidence.sha;
+    try {
+      evidence = await evidenceForRun(github, upstream.id, upstream.run_attempt, upstream);
+    } catch (error) {
+      // A re-run of a CI definition older than the current matrix cannot
+      // authorize a release, but other evidence for the same commit may.
+      if (!(error instanceof EvidenceGap)) throw error;
+      await note(`CI run ${upstream.id} cannot authorize a release: ${error.message}`);
+      if (upstream.event !== "push") throw new Error(`${error.message}. Recover with the exact source SHA.`, { cause: error });
+      sha = requireSha(upstream.head_sha);
+    }
+    if (evidence) {
+      if (!evidence.sha) throw new Error("The CI run does not identify its source commit; recover using the exact SHA.");
+      if (evidence.kind === "check") return note("The main push did not change the package version.");
+      sha = evidence.sha;
+    }
   } else if (CI_RUN_ID) {
     if (RELEASE_SHA) throw new Error("Select a CI run ID or a commit SHA, not both");
-    evidence = await evidenceForRun(CI_RUN_ID);
-    if (!evidence.sha) throw new Error("The CI run does not identify its source commit; recover using the exact SHA.");
-    sha = evidence.sha;
+    try {
+      evidence = await evidenceForRun(github, CI_RUN_ID);
+      if (!evidence.sha) throw new Error("The CI run does not identify its source commit; recover using the exact SHA.");
+      sha = evidence.sha;
+    } catch (error) {
+      if (!(error instanceof EvidenceGap)) throw error;
+      await note(`CI run ${CI_RUN_ID} cannot authorize a release: ${error.message}`);
+      const run = await github(`actions/runs/${requireId(CI_RUN_ID, "CI run ID")}`);
+      if (run.event !== "push" || !shaPattern.test(run.head_sha ?? "")) {
+        throw new Error(`${error.message}. Recover with the exact source SHA.`, { cause: error });
+      }
+      sha = run.head_sha;
+    }
   } else {
     sha = requireSha(RELEASE_SHA || GITHUB_SHA);
   }
@@ -222,7 +296,14 @@ async function detect(cwd) {
   if (!published && !isNewer(pkg.version, await registryVersion(pkg.name, "latest"))) {
     return note(`${pkg.version} was superseded on npm; leaving latest unchanged.`);
   }
-  evidence ??= await findEvidence(sha);
+  if (evidence && !evidence.artifactId) {
+    await note(`CI run ${evidence.runId} has no live npm package artifact.`);
+    evidence = undefined;
+  }
+  evidence ??= await findEvidence(github, sha);
+  // A fallback search may find a run that verified a non-release push; tagging
+  // that commit would move the version tag off the commit that introduced it.
+  if (evidence?.kind === "check") return note(`CI for ${sha} did not change the package version; nothing to release.`);
   if (!evidence?.artifactId) {
     await note(`No live CI package for ${sha}; requesting full CI for the same commit.`);
     return output({ recheck: true, sha });
@@ -303,7 +384,7 @@ async function main() {
       }));
     case "detect": return detect(cwd);
     case "authorize": {
-      const evidence = await evidenceForRun(CI_RUN_ID, CI_ATTEMPT);
+      const evidence = await evidenceForRun(github, CI_RUN_ID, CI_ATTEMPT);
       if (evidence.artifactId !== requireId(ARTIFACT_ID, "artifact ID") || evidence.sha !== requireSha(RELEASE_SHA)) {
         throw new Error("Dispatch does not match a live artifact and commit from the successful CI attempt");
       }

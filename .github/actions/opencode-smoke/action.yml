@@ -11,6 +11,10 @@ inputs:
   package_artifact_id:
     description: Artifact ID of the npm package produced once by the workflow
     required: true
+  source_path:
+    description: Workspace path of the plugin source under test
+    required: false
+    default: '.'
   retention_days:
     description: Retention for status and failure diagnostics
     required: false
@@ -49,6 +53,7 @@ runs:
         TMPDIR: ${{ runner.temp }}
         npm_config_cache: ${{ runner.temp }}/smoke-npm-cache
         SMOKE_PACKAGE: ${{ runner.temp }}/npm-package/package.tgz
+        SMOKE_SOURCE: ${{ github.workspace }}/${{ inputs.source_path }}
       run: npm run test:smoke
     - name: Record the installed host and compatibility result
       if: always()

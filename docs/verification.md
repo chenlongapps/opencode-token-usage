@@ -1,3 +1,24 @@
+# 发布证据回退与历史提交重测（2026-12-02）
+
+Auto release 运行 [46888616898](https://github.com/chenlongapps/opencode-token-usage/actions/runs/46888616898) 在 `detect` 报 `CI run 46511126096 is missing a successful smoke (2.1.4) job`。该运行是属于 0.5.20 价格提交 `5bcf8f1` 的旧 CI：当时工作流只有 `smoke (2.0.28)` 与 `smoke (2.3.0)`，而 PR #6 把固定矩阵扩为 2.0.28／2.1.4／2.2.7／2.3.0，`requiredSmokeJobNames()` 随之要求全部四个 job。旧记录天然无法满足新门禁，`ciEvidence()` 却抛出普通 Error，`findEvidence()` 没有区分“证据不足”和“基础设施故障”，于是整条发布链终止。第二处问题在重测路径：`ci.yml` 的 `smoke` job 检出待测 SHA 后直接使用 `./.github/actions/opencode-smoke` 和 `scripts/compatibility.mjs`，而 `5bcf8f1` 的树里并没有这两个文件（它们由 PR #6 引入），因此对历史提交重跑 CI 也必然失败。
+
+修复保持原有“一次构建、同一产物冒烟、凭证据发布”的结构，只增加两个概念：
+
+- `EvidenceGap`：表示“这次运行是真实的，但它的记录不足以授权发布”，可以被跳过；API 失败、产物完整性异常、owner／attempt／SHA 绑定不符、固定宿主 job 失败仍抛普通错误并中止发布。`ciEvidence()` 在缺 job、dispatch 运行无 SHA 归属的 legacy 产物名时抛 `EvidenceGap`；同名 job 重复、`head_sha` 不符、固定宿主结论非 success、`run_attempt` 超前、多候选产物、digest 非法、owner 不符、push 的 `sha≠head_sha` 仍是硬错误。
+- `findEvidence(api, sha, { log })` 导出并可注入 API，逐个验证候选运行，只捕获 `EvidenceGap` 并写 `Skipping CI run <id> (attempt <n>): <原因>`，其它异常原样抛出；无 artifactId 或产物已过期的记录同样跳过并记录；找到后写 `Using CI run …`，全部不可用则写 `No CI run can authorize <sha> (N unusable record(s) skipped).` 并返回空。
+
+`detect` 在 `workflow_run` 与 `CI_RUN_ID` 两条入口捕获 `EvidenceGap`：若该运行是 push 运行，回退到其 `head_sha` 继续搜索，否则报错并提示改用确切 SHA。随后的无 artifactId 证据会被清空并记 note，最终仍无证据则输出 `recheck=true, sha=<目标>`，由 `auto-release` 对同一提交触发完整 CI。
+
+CI 侧把“控制器”和“被测源码”分开：`verify` 先在仓库根检出 `github.sha`（当前可信基础设施），校验请求的 SHA 在 `main` 第一父链上，再把目标提交检出到 `source/`；lint、typecheck、test、build 在 `source/` 运行，打包调用根目录的 `scripts/release-ci.mjs pack`（其 cwd 为 `source/`，因此 manifest 的 SHA／`gitHead`／版本都来自目标提交）。`smoke` 同样在根目录取基础设施，把 `source/` 交给复合 action 的新输入 `source_path`，由 `SMOKE_SOURCE` 传给 `scripts/smoke.mjs`；`compatibility-report` 改用 `github.sha`。tarball 名称仍含 attempt、kind 与目标 SHA，未改变校验口径。
+
+本地使用 Node.js 22.23.4／npm 10.9.9：`test/release.test.mjs` 34 项、全量 342 项测试通过，lint 与 typecheck 通过。新增覆盖包括旧记录缺 `smoke (2.1.4)` 被跳过并继续、多条记录中仅部分有效、无有效记录输出 recheck、指定旧运行 `CI_RUN_ID` 回退到其提交、dispatch legacy 产物名视为不可归属、固定宿主失败中止而最新版失败容忍、已发布且 Tag／Release 齐备时重复触发幂等、历史源码缺新版工具链仍可打包、工作流控制器／源码分离结构断言。
+
+用 `git worktree` 取出 `5bcf8f1` 做真实集成验证：`npm ci`、lint、typecheck、322 项测试、build 均成功；用当前 `release-ci.mjs pack` 产出的 `release.json` 中 `sha`／`gitHead` 均为 `5bcf8f1…`、版本 0.5.20、`kind=release`，`verifyTarball` 与 `packageInfo` 校验通过，tarball 内 58 个 `dist` 文件与历史 `src` 逐项一致。
+
+远端状态：npm 上 `0.5.20` 返回 404，`latest` 仍是 0.5.19（2026-11-30 发布）；`git ls-remote --tags` 没有 `v0.5.20`，最新 Tag 为 `v0.5.19`。GitHub Release 与两条运行的 event 未能核实：匿名 API 触发 IP 限流（core 配额 0），环境内的 `GITHUB_TOKEN` 无效，`gh` 未登录。
+
+没有推送本次改动、没有触发远程工作流，也没有发布或创建 Tag／GitHub Release。真实 GitHub 调度、历史提交重测、npm OIDC 与 provenance 仍需在远程确认。
+
 # OpenCode 兼容矩阵与每日最新版检测（2026-12-01）
 
 `scripts/compatibility.mjs` 现在是兼容矩阵的唯一来源。固定宿主为 2.0.28（最低兼容版本）、2.1.4 与 2.2.7（2.1／2.2 minor 的最后一个稳定发布）和 2.3.0（当前 SDK）；运行时从 npm 读取 `@opencode/cli-linux-x64` 的稳定版本，取最近三个（本次为 2.4.1、2.4.2、2.4.3），排除预发行版本并与固定集合去重，总矩阵 7 个版本。`package.json` 的 SDK 仍固定在 2.3.0，不随宿主矩阵变化。
