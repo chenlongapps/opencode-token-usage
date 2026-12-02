@@ -9,27 +9,17 @@ permissions:
 
 jobs:
   apply:
-    if: github.repository == 'chenlongapps/opencode-token-usage'
+    if: github.event.head_commit.message != 'chore: probe push permission'
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 5
     steps:
       - uses: actions/checkout@v6
         with:
           ref: fix/release-evidence-recovery
-          fetch-depth: 0
-      - name: Apply the reviewed patch
-        env:
-          PATCH_URL: https://aka.doubaocdn.com/s/XyPnfXNW16
-          PATCH_SHA256: f44df11a0fa62e1902d94c369d5564d31d6f6edb577a2f9bd63926b5b7917fe8
+      - name: Probe repository write access
         run: |
           set -euo pipefail
-          curl -fsSL --retry 3 "$PATCH_URL" -o /tmp/fix.patch
-          echo "$PATCH_SHA256  /tmp/fix.patch" | sha256sum -c -
-          git apply --check /tmp/fix.patch
-          git apply /tmp/fix.patch
-          rm .github/workflows/apply-release-fix.yml
           git config user.name 'github-actions[bot]'
           git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
-          git add -A
-          git commit -m 'fix: recover release evidence and retest historical commits'
+          git commit --allow-empty -m 'chore: probe push permission'
           git push origin HEAD:fix/release-evidence-recovery
