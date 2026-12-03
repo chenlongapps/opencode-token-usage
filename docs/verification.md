@@ -1,29 +1,30 @@
-# 发布证据回退与历史提交重测（2026-12-02）
+# 简化发布链路（2026-12-03）
 
-Auto release 运行 [46888616898](https://github.com/chenlongapps/opencode-token-usage/actions/runs/46888616898) 在 `detect` 报 `CI run 46511126096 is missing a successful smoke (2.1.4) job`。该运行是属于 0.5.20 价格提交 `5bcf8f1` 的旧 CI：当时工作流只有 `smoke (2.0.28)` 与 `smoke (2.3.0)`，而 PR #6 把固定矩阵扩为 2.0.28／2.1.4／2.2.7／2.3.0，`requiredSmokeJobNames()` 随之要求全部四个 job。旧记录天然无法满足新门禁，`ciEvidence()` 却抛出普通 Error，`findEvidence()` 没有区分“证据不足”和“基础设施故障”，于是整条发布链终止。第二处问题在重测路径：`ci.yml` 的 `smoke` job 检出待测 SHA 后直接使用 `./.github/actions/opencode-smoke` 和 `scripts/compatibility.mjs`，而 `5bcf8f1` 的树里并没有这两个文件（它们由 PR #6 引入），因此对历史提交重跑 CI 也必然失败。
+旧链路把 CI、发布意图检测和 npm 发布拆成 `ci.yml` → `auto-release.yml`（`workflow_run`）→ `publish.yml` 三个工作流，并用 CI 运行 ID、attempt、artifact ID、源 SHA 和“历史证据搜索”串联。实际故障说明这层间接调度不可靠：
 
-修复保持原有“一次构建、同一产物冒烟、凭证据发布”的结构，只增加两个概念：
+- `workflow_run` 依赖上游运行记录。兼容矩阵新增固定宿主后，旧的 0.5.20 CI 记录缺少 `smoke (2.1.4)`，`ciEvidence()` 把它当成不可授权证据；即使重新执行 CI，也还需要再次触发 Auto release，正常发布因此需要人工接力。
+- artifact 只能通过跨运行的 ID 下载，链接参数多、过期或 attempt 变化后难以恢复；`auto-release` 还要搜索历史运行并决定是否重跑 CI。
+- `finalize` 用 `git push` 创建 Tag。目标提交的树包含 `.github/workflows` 时，`GITHUB_TOKEN` 会因缺少 App 专属的 `workflows` 权限被拒绝，即使 npm 已经发布成功。
+- 发布 job 使用 `concurrency.queue: max` 的工作流级队列；一次排队运行没有产生 job，v0.5.20 最终由人工发布和打 Tag 完成。
 
-- `EvidenceGap`：表示“这次运行是真实的，但它的记录不足以授权发布”，可以被跳过；API 失败、产物完整性异常、owner／attempt／SHA 绑定不符、固定宿主 job 失败仍抛普通错误并中止发布。`ciEvidence()` 在缺 job、dispatch 运行无 SHA 归属的 legacy 产物名时抛 `EvidenceGap`；同名 job 重复、`head_sha` 不符、固定宿主结论非 success、`run_attempt` 超前、多候选产物、digest 非法、owner 不符、push 的 `sha≠head_sha` 仍是硬错误。
-- `findEvidence(api, sha, { log })` 导出并可注入 API，逐个验证候选运行，只捕获 `EvidenceGap` 并写 `Skipping CI run <id> (attempt <n>): <原因>`，其它异常原样抛出；无 artifactId 或产物已过期的记录同样跳过并记录；找到后写 `Using CI run …`，全部不可用则写 `No CI run can authorize <sha> (N unusable record(s) skipped).` 并返回空。
+现在只保留一个发布工作流 `publish.yml`（显示名 `CI / publish`），`ci.yml` 和 `auto-release.yml` 已删除：
 
-`detect` 在 `workflow_run` 与 `CI_RUN_ID` 两条入口捕获 `EvidenceGap`：若该运行是 push 运行，回退到其 `head_sha` 继续搜索，否则报错并提示改用确切 SHA。随后的无 artifactId 证据会被清空并记 note，最终仍无证据则输出 `recheck=true, sha=<目标>`，由 `auto-release` 对同一提交触发完整 CI。
+- 同一工作流的 `verify` 只构建并打包一次，`smoke` 和 `publish` 都下载这一次运行上传的 artifact；不再传运行 ID、attempt 或 artifact ID。
+- main Push 在 `pack` 时比较 Push 前后 `package.json` 版本，`kind=release` 才进入 `publish`；PR 和普通 Push 是 `kind=check`，只检查不发布。
+- `publish` 直接使用本次运行的 tarball。npm 已有同版本时校验 `gitHead`，一致就跳过 `npm publish`；registry 可见性仍轮询最多 10 分钟。
+- `finalize` 用 GitHub API `POST /git/refs` 创建 Tag，避免 `git push` 对 workflow 文件所需的 `workflows` 权限；随后用 `gh release create --verify-tag` 创建或复用 Release。
+- `publish` job 单独使用 `group: npm-publish-main`、`queue: max` 串行 npm 写入；CI 运行本身不排队，不会因为发布队列卡住而丢失检查。
+- 历史恢复只需 `gh workflow run publish.yml --ref main -f sha=<40 位 SHA>`；工作流重新测试、构建，npm 已有版本时只补 Tag／Release。Tag 指向不同 SHA 时立即报错，不覆盖。
 
-CI 侧把“控制器”和“被测源码”分开：`verify` 先在仓库根检出 `github.sha`（当前可信基础设施），校验请求的 SHA 在 `main` 第一父链上，再把目标提交检出到 `source/`；lint、typecheck、test、build 在 `source/` 运行，打包调用根目录的 `scripts/release-ci.mjs pack`（其 cwd 为 `source/`，因此 manifest 的 SHA／`gitHead`／版本都来自目标提交）。`smoke` 同样在根目录取基础设施，把 `source/` 交给复合 action 的新输入 `source_path`，由 `SMOKE_SOURCE` 传给 `scripts/smoke.mjs`；`compatibility-report` 改用 `github.sha`。tarball 名称仍含 attempt、kind 与目标 SHA，未改变校验口径。
+本地验证：`npm run lint`、`npm run typecheck`、`npm test`、`npm run build` 通过；`test/release.test.mjs` 覆盖 pack 清单、npm 状态复用、Tag API、Tag 冲突、Release 复用、重建字节差异恢复、价格更新和 registry 轮询。YAML 通过 Python `yaml.safe_load` 解析；actionlint 1.7.12 仅剩其尚未识别、但 GitHub workflow schema 与文档已支持的 job 级 `concurrency.queue` 提示。真实 GitHub 调度、npm OIDC／provenance 和 API Tag 创建仍需在远程确认。
 
-本地使用 Node.js 22.23.4／npm 10.9.9：`test/release.test.mjs` 34 项、全量 342 项测试通过，lint 与 typecheck 通过。新增覆盖包括旧记录缺 `smoke (2.1.4)` 被跳过并继续、多条记录中仅部分有效、无有效记录输出 recheck、指定旧运行 `CI_RUN_ID` 回退到其提交、dispatch legacy 产物名视为不可归属、固定宿主失败中止而最新版失败容忍、已发布且 Tag／Release 齐备时重复触发幂等、历史源码缺新版工具链仍可打包、工作流控制器／源码分离结构断言。
-
-用 `git worktree` 取出 `5bcf8f1` 做真实集成验证：`npm ci`、lint、typecheck、322 项测试、build 均成功；用当前 `release-ci.mjs pack` 产出的 `release.json` 中 `sha`／`gitHead` 均为 `5bcf8f1…`、版本 0.5.20、`kind=release`，`verifyTarball` 与 `packageInfo` 校验通过，tarball 内 58 个 `dist` 文件与历史 `src` 逐项一致。
-
-远端状态：npm 上 `0.5.20` 返回 404，`latest` 仍是 0.5.19（2026-11-30 发布）；`git ls-remote --tags` 没有 `v0.5.20`，最新 Tag 为 `v0.5.19`。GitHub Release 与两条运行的 event 未能核实：匿名 API 触发 IP 限流（core 配额 0），环境内的 `GITHUB_TOKEN` 无效，`gh` 未登录。
-
-没有推送本次改动、没有触发远程工作流，也没有发布或创建 Tag／GitHub Release。真实 GitHub 调度、历史提交重测、npm OIDC 与 provenance 仍需在远程确认。
+远端现状：`v0.5.20` 已由人工发布到 npm 并存在指向 `5bcf8f1` 的 Tag，但 GitHub Release 缺失；旧发布工作流还留下一个 queued 运行。新流程使用独立的 `npm-publish-main` 并发组，不会被该旧运行阻塞；合并后可先取消旧运行，再用 `gh workflow run publish.yml --ref main -f sha=5bcf8f1286ba99b9e41f63636838049e665d54c4` 只补 Release（npm 已存在且 `gitHead` 一致，不会重发）。本次没有执行任何远端写入。
 
 # OpenCode 兼容矩阵与每日最新版检测（2026-12-01）
 
 `scripts/compatibility.mjs` 现在是兼容矩阵的唯一来源。固定宿主为 2.0.28（最低兼容版本）、2.1.4 与 2.2.7（2.1／2.2 minor 的最后一个稳定发布）和 2.3.0（当前 SDK）；运行时从 npm 读取 `@opencode/cli-linux-x64` 的稳定版本，取最近三个（本次为 2.4.1、2.4.2、2.4.3），排除预发行版本并与固定集合去重，总矩阵 7 个版本。`package.json` 的 SDK 仍固定在 2.3.0，不随宿主矩阵变化。
 
-CI 的 `resolve` job 输出矩阵；`verify` 只构建、测试并打包一次；`smoke` 使用同一产物 ID 和 `fail-fast: false` 并行运行。每个版本安装后先执行 `opencode --version` 并与请求版本严格比对，状态写入 `compatibility-status-<version>-attempt<N>`，诊断写入 `smoke-diagnostics-<version>-attempt<N>`。固定版本 job 失败会使 CI 失败并阻止发布；最新版 job 使用 `continue-on-error`，`compatibility-report` 汇总状态、输出错误注解并创建／复用 GitHub issue，但既不进入 `release-ci.mjs` 的必需 job，也不会让 `auto-release` 失败。`release-ci.mjs` 的必需 job 由 `requiredSmokeJobNames()` 从同一固定常量生成，不再单独硬编码。
+CI 的 `resolve` job 输出矩阵；`verify` 只构建、测试并打包一次；`smoke` 通过同一次运行的 artifact 名复用该 tarball，并以 `fail-fast: false` 并行运行。每个版本安装后先执行 `opencode --version` 并与请求版本严格比对，状态写入 `compatibility-status-<version>-attempt<N>`，诊断写入 `smoke-diagnostics-<version>-attempt<N>`。固定版本 job 失败会使 CI 失败并阻止发布；最新版 job 使用 `continue-on-error`，`compatibility-report` 汇总状态、输出错误注解并创建／复用 GitHub issue，但不会让 `publish` 失败。
 
 `compatibility-latest.yml` 每日 02:23 UTC（北京时间 10:23）运行，也可在 `main` 手动触发；只解析最近三个稳定版本，构建一次 tarball 后并行检查，失败以 issue／注解报告，不进入发布链路。
 

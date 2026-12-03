@@ -59,20 +59,21 @@ jobs:
           git config user.name 'github-actions[bot]'
           git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
           node scripts/release.mjs prepare-price
-      # GITHUB_TOKEN pushes do not trigger CI. Explicitly validate the pushed SHA.
-      - name: Request CI for the exact price commit
+      # GITHUB_TOKEN pushes do not trigger CI. Explicitly dispatch the combined
+      # CI and publish workflow for the pushed SHA.
+      - name: Request CI and publication for the exact price commit
         if: steps.changes.outputs.changed == 'true'
         env:
           GH_TOKEN: ${{ github.token }}
           SHA: ${{ steps.release.outputs.sha }}
         run: |
-          gh workflow run ci.yml --repo "$GITHUB_REPOSITORY" --ref main -f sha="$SHA"
-          echo "Requested CI for price commit $SHA; release requires successful CI." >> "$GITHUB_STEP_SUMMARY"
-      - name: Recover the original price release through CI
+          gh workflow run publish.yml --repo "$GITHUB_REPOSITORY" --ref main -f sha="$SHA"
+          echo "Requested CI and publication for price commit $SHA." >> "$GITHUB_STEP_SUMMARY"
+      - name: Recover the original price release through the same pipeline
         if: steps.previous.outputs.retry == 'true'
         env:
           GH_TOKEN: ${{ github.token }}
           SHA: ${{ steps.previous.outputs.sha }}
         run: |
-          gh workflow run auto-release.yml --repo "$GITHUB_REPOSITORY" --ref main -f sha="$SHA"
-          echo "Requested release recovery for the original price commit $SHA." >> "$GITHUB_STEP_SUMMARY"
+          gh workflow run publish.yml --repo "$GITHUB_REPOSITORY" --ref main -f sha="$SHA"
+          echo "Requested recovery for the original price commit $SHA." >> "$GITHUB_STEP_SUMMARY"

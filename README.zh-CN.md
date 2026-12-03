@@ -6,7 +6,7 @@
   <a href="https://www.npmjs.com/package/@chenlongapps/opencode-token-usage" target="_blank" rel="noopener noreferrer"><img alt="npm" src="https://img.shields.io/npm/v/%40chenlongapps%2Fopencode-token-usage?style=flat-square&logo=npm" /></a>
   <a href="https://www.npmjs.com/package/@chenlongapps/opencode-token-usage" target="_blank" rel="noopener noreferrer"><img alt="npm downloads" src="https://img.shields.io/npm/dm/@chenlongapps/opencode-token-usage" /></a>
   <a href="https://opencode.ai/" target="_blank" rel="noopener noreferrer"><img alt="OpenCode 2" src="https://img.shields.io/badge/OpenCode-2-5A67D8?style=flat-square" /></a>
-  <a href="https://github.com/chenlongapps/opencode-token-usage/actions/workflows/ci.yml" target="_blank" rel="noopener noreferrer"><img alt="CI" src="https://img.shields.io/github/actions/workflow/status/chenlongapps/opencode-token-usage/ci.yml?style=flat-square&branch=main&label=ci" /></a>
+  <a href="https://github.com/chenlongapps/opencode-token-usage/actions/workflows/publish.yml" target="_blank" rel="noopener noreferrer"><img alt="CI" src="https://img.shields.io/github/actions/workflow/status/chenlongapps/opencode-token-usage/publish.yml?style=flat-square&branch=main&label=ci" /></a>
   <a href="LICENSE" target="_blank" rel="noopener noreferrer"><img alt="MIT License" src="https://img.shields.io/badge/license-MIT-yellow?style=flat-square" /></a>
 </p>
 
@@ -159,9 +159,9 @@ lint 使用 ESLint 10 Flat Config 及 JavaScript／TypeScript 推荐规则，不
 
 OpenCode SDK 包精确锁定为 `2.3.0`，OpenTUI 为 `0.8.4`，Solid 与编译器为 `1.9.16`。OpenTUI 为其原生 Node 运行时声明 Node.js `>=26.4.0`，因此 Node 22 安装时 npm 会输出 `EBADENGINE`；启用 `engine-strict` 时须使用满足该依赖引擎要求的 Node 版本。插件的 TUI 在 OpenCode 内运行，并非独立的 Node 22 渲染器。项目 Node.js 22+ 的最低要求不变；该依赖组合的检查见[验证记录](docs/verification.md)。
 
-`main` 的 [CI](.github/workflows/ci.yml) 全部通过后，[自动发布工作流](.github/workflows/auto-release.yml) 检测版本升级，并将准确的 CI 提交及 tarball 传给 [`publish.yml`](.github/workflows/publish.yml)。所有固定兼容版本的 smoke 任务验证同一个 tarball；动态解析的最新稳定版任务单独报告，与发布门禁隔离。发布使用 npm Trusted Publishing/OIDC，核验 registry 内容后才确认 `vX.Y.Z` Tag 和 GitHub Release。普通 Push 不发布；未完成的发布可用原 CI 运行或提交恢复，无须再次升版本。通常只需执行 `npm version patch --no-git-tag-version`、提交并 Push；详见[发布说明](docs/releasing.md)。
+每次推送到 `main` 都会运行 [`publish.yml`](.github/workflows/publish.yml)：lint、typecheck、测试、一次 `npm pack` 和固定 OpenCode 兼容矩阵。如果 `package.json` 版本提高，同一工作流会用 npm Trusted Publishing/OIDC 发布这份准确的 tarball，核验 registry 后通过 GitHub API 创建 `vX.Y.Z` Tag 和 GitHub Release。PR 和普通 Push 运行相同检查，但不会发布。未完成的发布可重跑失败 job，或用原提交 SHA 手动触发同一工作流，无须再次升版本。通常只需执行 `npm version patch --no-git-tag-version`、提交并 Push；详见[发布说明](docs/releasing.md)。
 
-[价格更新工作流](.github/workflows/update-prices.yml) 每 4 小时检查 models.dev，也可在 `main` 上通过 **Run workflow** 手动触发。快照变化时提升 patch 版本，将快照及 package 文件快进推送到 `main`，并显式为该提交请求 CI，复用同一套 CI 和 npm 发布门槛。未完成的价格发布恢复原提交；未上架的手动版本会使价格更新延期。仓库必须允许 GitHub Actions 推送 `main` 和创建标签；npm 必须信任 `publish.yml` 并允许执行 `npm publish`。
+[价格更新工作流](.github/workflows/update-prices.yml) 每 4 小时检查 models.dev，也可在 `main` 上通过 **Run workflow** 手动触发。快照变化时提升 patch 版本，将快照及 package 文件快进推送到 `main`，并显式为该提交触发 `publish.yml`，复用同一套 CI 和 npm 发布门槛。未完成的价格发布恢复原提交；未上架的手动版本会使价格更新延期。仓库必须允许 GitHub Actions 推送 `main`；npm 必须信任 `publish.yml` 并允许执行 `npm publish`。
 
 验证失败不会升版本。已打标签但未完成的自动价格发布会优先重试同一版本，再检查新价格；registry 故障不会被当作版本不存在。发布时跳过 npm 已有版本、防止 `latest` 倒退，并在发布后最多轮询 10 分钟核验 registry 可见性，输出进度。校验超时不代表 `npm publish` 失败：先检查 registry，再重试原标签，不另升版本；已发布版本不会重复发布。特殊的 LAB 与 Provider 关联、精确别名、人工价格例外仍需审核，普通新模型无需更新白名单。配置、校验时限和重试方法见[发布说明](docs/releasing.md)。
 

@@ -1,47 +1,210 @@
-name: Publish to npm
+name: CI / publish
 
 on:
+  pull_request:
+  push:
+    branches: [main]
   workflow_dispatch:
     inputs:
-      ci_run_id:
-        description: Successful CI run ID
-        type: string
-        required: true
-      ci_attempt:
-        description: Successful CI run attempt
-        type: string
-        required: true
-      artifact_id:
-        description: Immutable npm package artifact ID
-        type: string
-        required: true
       sha:
-        description: Exact source commit of the CI package
+        description: Exact main commit to recover; defaults to the current main SHA
         type: string
-        required: true
 
-permissions: {}
-
+# PR runs supersede each other. Main runs are independent, while the publisher
+# serializes npm writes in its own job-level concurrency group.
 concurrency:
-  group: npm-publish
-  queue: max
+  group: ${{ github.workflow }}-${{ github.event_name == 'pull_request' && github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+permissions:
+  contents: read
 
 jobs:
+  resolve:
+    if: github.event_name != 'workflow_dispatch' || github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      matrix: ${{ steps.compatibility.outputs.matrix }}
+      resolution-error: ${{ steps.compatibility.outputs.resolution_error }}
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v6
+        with:
+          node-version: '22'
+      - name: Resolve fixed and latest stable OpenCode hosts
+        id: compatibility
+        env:
+          # An npm metadata outage must not hide the fixed-host result that gates releases.
+          ALLOW_FIXED_FALLBACK: 'true'
+        run: node scripts/compatibility.mjs matrix
+
+  verify:
+    if: github.event_name != 'workflow_dispatch' || github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    outputs:
+      sha: ${{ steps.pack.outputs.sha }}
+      kind: ${{ steps.pack.outputs.kind }}
+      artifact-name: npm-package-${{ github.run_attempt }}-${{ steps.pack.outputs.kind }}-${{ steps.pack.outputs.sha }}
+    steps:
+      # The controller and CI tooling come from the workflow revision, not from
+      # the commit under test, so a historical commit can be retested.
+      - name: Check out the trusted CI controller
+        uses: actions/checkout@v6
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Select the exact source commit
+        id: source
+        env:
+          REQUESTED_SHA: ${{ inputs.sha }}
+        shell: bash
+        run: |
+          sha="$GITHUB_SHA"
+          if [[ "$GITHUB_EVENT_NAME" == workflow_dispatch && -n "$REQUESTED_SHA" ]]; then
+            sha="$REQUESTED_SHA"
+            if [[ "$GITHUB_REF" != refs/heads/main || ! "$sha" =~ ^[0-9a-f]{40}$ ]] ||
+               ! git rev-list --first-parent "$GITHUB_SHA" | grep -Fx "$sha" >/dev/null; then
+              echo "::error::The requested SHA must be a full SHA in main's first-parent history."
+              exit 1
+            fi
+          fi
+          echo "sha=$sha" >> "$GITHUB_OUTPUT"
+      - name: Check out the source commit
+        uses: actions/checkout@v6
+        with:
+          ref: ${{ steps.source.outputs.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+          path: source
+      - uses: actions/setup-node@v6
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: source/package-lock.json
+      - run: npm ci
+        working-directory: source
+      - run: npm run lint
+        working-directory: source
+      - run: npm run typecheck
+        working-directory: source
+      - run: npm test
+        working-directory: source
+      - run: npm run build
+        working-directory: source
+      - name: Pack once for the compatibility matrix and publication
+        id: pack
+        working-directory: source
+        env:
+          BEFORE_SHA: ${{ github.event.before }}
+          PACKAGE_DIR: ${{ runner.temp }}/npm-package
+        run: node "$GITHUB_WORKSPACE/scripts/release-ci.mjs" pack
+      - uses: actions/upload-artifact@v6
+        with:
+          name: npm-package-${{ github.run_attempt }}-${{ steps.pack.outputs.kind }}-${{ steps.pack.outputs.sha }}
+          path: ${{ runner.temp }}/npm-package/
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 30
+
+  smoke:
+    needs: [verify, resolve]
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    # Fixed hosts gate publication. Latest-stable hosts are reported by
+    # compatibility-report but must not block an already verified release.
+    continue-on-error: ${{ matrix.channel == 'latest' }}
+    strategy:
+      fail-fast: false
+      matrix: ${{ fromJSON(needs.resolve.outputs.matrix) }}
+    name: smoke (${{ matrix.opencode }})
+    steps:
+      - name: Check out the trusted CI controller
+        uses: actions/checkout@v6
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - name: Check out the source commit under test
+        uses: actions/checkout@v6
+        with:
+          ref: ${{ needs.verify.outputs.sha }}
+          fetch-depth: 1
+          persist-credentials: false
+          path: source
+      - uses: actions/setup-node@v6
+        with:
+          node-version: '22'
+          cache: npm
+      - uses: ./.github/actions/opencode-smoke
+        with:
+          opencode_version: ${{ matrix.opencode }}
+          channel: ${{ matrix.channel }}
+          package_artifact_name: ${{ needs.verify.outputs.artifact-name }}
+          source_path: source
+
+  compatibility-report:
+    needs: [resolve, verify, smoke]
+    if: always() && needs.smoke.result != 'skipped'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    # Reporting and alerting must never become a release gate of their own.
+    continue-on-error: true
+    permissions:
+      actions: read
+      contents: read
+      issues: write
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: actions/download-artifact@v8
+        continue-on-error: true
+        with:
+          pattern: compatibility-status-*
+          path: ${{ runner.temp }}/compatibility-status
+      - name: Summarize the compatibility matrix
+        id: report
+        env:
+          MATRIX_JSON: ${{ needs.resolve.outputs.matrix }}
+          STATUS_DIR: ${{ runner.temp }}/compatibility-status
+          RESOLUTION_ERROR: ${{ needs.resolve.outputs.resolution-error }}
+          REPORT_PATH: ${{ runner.temp }}/compatibility-report.md
+        run: node scripts/compatibility.mjs report
+      - name: Open or reuse a latest-compatibility alert issue
+        if: github.event_name != 'pull_request' && steps.report.outputs.latest_failures != '[]'
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+          LATEST_FAILURES: ${{ steps.report.outputs.latest_failures }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: node scripts/compatibility.mjs alert
+
   publish:
-    if: github.repository == 'chenlongapps/opencode-token-usage' && github.ref == 'refs/heads/main'
+    needs: [verify, smoke]
+    if: >-
+      github.repository == 'chenlongapps/opencode-token-usage' &&
+      github.ref == 'refs/heads/main' &&
+      needs.verify.outputs.kind == 'release' &&
+      (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
     runs-on: ubuntu-latest
     timeout-minutes: 20
     permissions:
       actions: read
       contents: read
       id-token: write
-    env:
-      CI_RUN_ID: ${{ inputs.ci_run_id }}
-      CI_ATTEMPT: ${{ inputs.ci_attempt }}
-      ARTIFACT_ID: ${{ inputs.artifact_id }}
-      RELEASE_SHA: ${{ inputs.sha }}
+    # Serialize npm writes so an older version cannot overwrite `latest` after
+    # a newer run has published. A pending queue is not cancelled by new pushes.
+    # Use a new group name so a stuck run from the retired multi-workflow
+    # publisher cannot block this pipeline.
+    concurrency:
+      group: npm-publish-main
+      queue: max
     outputs:
-      verified: ${{ steps.registry.outputs.verified }}
+      superseded: ${{ steps.state.outputs.superseded }}
       integrity: ${{ steps.state.outputs.integrity }}
     steps:
       - uses: actions/checkout@v6
@@ -49,19 +212,15 @@ jobs:
           ref: ${{ github.sha }}
           fetch-depth: 0
           persist-credentials: false
-      - name: Verify CI run, commit and artifact source
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: node scripts/release-ci.mjs authorize
       - uses: actions/download-artifact@v8
         with:
-          github-token: ${{ github.token }}
-          run-id: ${{ inputs.ci_run_id }}
-          artifact-ids: ${{ inputs.artifact_id }}
+          name: ${{ needs.verify.outputs.artifact-name }}
           path: ${{ runner.temp }}/npm-package
-          digest-mismatch: error
       - name: Verify the tarball and check npm and tag state
         id: state
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PACKAGE_DIR: ${{ runner.temp }}/npm-package
         run: node scripts/release-ci.mjs publish-state
       - uses: actions/setup-node@v6
         if: steps.state.outputs.publish == 'true'
@@ -79,17 +238,20 @@ jobs:
           npm publish "$RUNNER_TEMP/npm-package/package.tgz" --ignore-scripts
           --registry https://registry.npmjs.org/ --access public --tag latest --provenance
       - name: Verify registry visibility and package integrity
-        id: registry
         if: steps.state.outputs.superseded != 'true'
         timeout-minutes: 11
         env:
           EXPECT_LATEST: ${{ steps.state.outputs.publish }}
+          EXPECT_INTEGRITY: ${{ steps.state.outputs.integrity_match }}
           INTEGRITY: ${{ steps.state.outputs.integrity }}
+          RELEASE_SHA: ${{ steps.state.outputs.sha }}
         run: node scripts/release-ci.mjs verify-published
 
   finalize:
     needs: publish
-    if: needs.publish.outputs.verified == 'true'
+    # A skipped publish means this push did not bump the version. A superseded
+    # version is intentionally left untagged. Rerunning this job alone is safe.
+    if: needs.publish.result == 'success' && needs.publish.outputs.superseded != 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
@@ -99,9 +261,10 @@ jobs:
         with:
           ref: ${{ github.sha }}
           fetch-depth: 0
+          persist-credentials: false
       - name: Confirm the tag and GitHub Release after npm verification
         env:
           GH_TOKEN: ${{ github.token }}
-          RELEASE_SHA: ${{ inputs.sha }}
+          RELEASE_SHA: ${{ inputs.sha || github.sha }}
           INTEGRITY: ${{ needs.publish.outputs.integrity }}
         run: node scripts/release-ci.mjs finalize

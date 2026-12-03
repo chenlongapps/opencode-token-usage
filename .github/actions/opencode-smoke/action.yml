@@ -8,8 +8,8 @@ inputs:
   channel:
     description: fixed (release-gating) or latest (reported but non-gating)
     required: true
-  package_artifact_id:
-    description: Artifact ID of the npm package produced once by the workflow
+  package_artifact_name:
+    description: Name of the npm package artifact produced once by this workflow run
     required: true
   source_path:
     description: Workspace path of the plugin source under test
@@ -31,7 +31,7 @@ runs:
       run: npm ci
     - uses: actions/download-artifact@v8
       with:
-        artifact-ids: ${{ inputs.package_artifact_id }}
+        name: ${{ inputs.package_artifact_name }}
         path: ${{ runner.temp }}/npm-package
     - name: Install the pinned OpenCode host
       shell: bash

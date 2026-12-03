@@ -80,13 +80,6 @@ export function commitVersion(cwd, revision) {
   }
 }
 
-/** Annotated tags need the peeled ^{} line; lightweight tags already point at the commit. */
-export function remoteTagCommit(cwd, tag) {
-  const output = git(cwd, "ls-remote", "--tags", "origin", `refs/tags/${tag}`, `refs/tags/${tag}^{}`);
-  const refs = new Map(output ? output.split("\n").map(line => line.split("\t").reverse()) : []);
-  return refs.get(`refs/tags/${tag}^{}`) ?? refs.get(`refs/tags/${tag}`);
-}
-
 export function isPriceReleaseCommit(cwd, revision, version) {
   if (git(cwd, "log", "-1", "--format=%s", revision) !== commitMessage(`v${version}`)) return false;
   const files = lines(git(cwd, "diff-tree", "--no-commit-id", "--name-only", "-r", revision));
@@ -205,13 +198,20 @@ export async function output(values) {
   if (process.env.GITHUB_OUTPUT) await appendFile(process.env.GITHUB_OUTPUT, text);
 }
 
-export async function github(endpoint, { allowMissing = false } = {}) {
+export async function github(endpoint, { method = "GET", body, allowMissing = false } = {}) {
   const response = await fetch(`${process.env.GITHUB_API_URL}/repos/${process.env.GITHUB_REPOSITORY}/${endpoint}`, {
-    headers: { Authorization: `Bearer ${process.env.GH_TOKEN}`, Accept: "application/vnd.github+json" },
+    method,
+    headers: {
+      Authorization: `Bearer ${process.env.GH_TOKEN}`,
+      Accept: "application/vnd.github+json",
+      ...(body === undefined ? {} : { "Content-Type": "application/json" }),
+    },
+    body: body === undefined ? undefined : JSON.stringify(body),
     signal: AbortSignal.timeout(30_000),
   });
   if (allowMissing && response.status === 404) return undefined;
-  if (!response.ok) throw new Error(`GitHub API ${endpoint}: HTTP ${response.status}`);
+  if (!response.ok) throw new Error(`GitHub API ${method} ${endpoint}: HTTP ${response.status}`);
+  if (response.status === 204) return undefined;
   return response.json();
 }
 
