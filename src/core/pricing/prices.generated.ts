@@ -2,7 +2,7 @@
 import type { PriceSnapshot } from "./price-identity.js";
 
 export const GENERATED_PRICE_SNAPSHOT: PriceSnapshot = {
-  verified: "2026-12-12",
+  verified: "2026-12-13",
   source: "https://models.dev/catalog.json",
   entries: [
     {"lab":"aion-labs","id":"aion-2.0","sourceProvider":"openrouter","reference":true,"prices":[{"input":0.8,"output":1.6,"cache":{"read":0.2}}]},
@@ -38,7 +38,7 @@ export const GENERATED_PRICE_SNAPSHOT: PriceSnapshot = {
     {"lab":"alibaba","id":"qwen3-max-preview","sourceProvider":"qiniu-ai","reference":true,"prices":[{"input":0.86956522,"output":3.47826087},{"input":1.44927536,"output":5.79710145,"tier":{"type":"context","size":32000}},{"input":2.17391304,"output":8.69565217,"tier":{"type":"context","size":128000}}]},
     {"lab":"alibaba","id":"qwen3-next-80b-a3b-instruct","sourceProvider":"openrouter","reference":true,"prices":[{"input":0.09,"output":1.1}]},
     {"lab":"alibaba","id":"qwen3-next-80b-a3b-thinking","sourceProvider":"merge-gateway","reference":true,"prices":[{"input":0.15,"output":1.2}]},
-    {"lab":"alibaba","id":"qwen3-vl-235b-a22b-instruct","sourceProvider":"openrouter","reference":true,"prices":[{"input":0.21,"output":1.9,"cache":{"read":0.1}}]},
+    {"lab":"alibaba","id":"qwen3-vl-235b-a22b-instruct","sourceProvider":"openrouter","reference":true,"prices":[{"input":0.2,"output":0.88,"cache":{"read":0.11}}]},
     {"lab":"alibaba","id":"qwen3-vl-235b-a22b-thinking","sourceProvider":"merge-gateway","reference":true,"prices":[{"input":0.287,"output":2.867,"cache":{"read":0.0574}}]},
     {"lab":"alibaba","id":"qwen3-vl-30b-a3b-instruct","sourceProvider":"openrouter","reference":true,"prices":[{"input":0.15,"output":0.6}]},
     {"lab":"alibaba","id":"qwen3-vl-8b-instruct","sourceProvider":"openrouter","reference":true,"prices":[{"input":0.25,"output":0.75,"cache":{"read":0.12}}]},
