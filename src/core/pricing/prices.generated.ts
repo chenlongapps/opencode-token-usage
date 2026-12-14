@@ -2,7 +2,7 @@
 import type { PriceSnapshot } from "./price-identity.js";
 
 export const GENERATED_PRICE_SNAPSHOT: PriceSnapshot = {
-  verified: "2026-12-13",
+  verified: "2026-12-14",
   source: "https://models.dev/catalog.json",
   entries: [
     {"lab":"aion-labs","id":"aion-2.0","sourceProvider":"openrouter","reference":true,"prices":[{"input":0.8,"output":1.6,"cache":{"read":0.2}}]},
@@ -84,7 +84,7 @@ export const GENERATED_PRICE_SNAPSHOT: PriceSnapshot = {
     {"lab":"alibaba","id":"qwen3.8-27b","prices":[{"input":0.5,"output":3,"cache":{"read":0.1}}],"source":"https://www.alibabacloud.com/help/en/model-studio/model-pricing"},
     {"lab":"alibaba","id":"qwen3.8-27b:fast","sourceProvider":"prime","reference":true,"prices":[{"input":0.45,"output":3.2,"cache":{"read":0.05}}],"scoped":true},
     {"lab":"alibaba","id":"qwen3.8-27b:flex","sourceProvider":"neuralwatt","reference":true,"prices":[{"input":0.2925,"output":2.08,"cache":{"read":0.1625}}],"scoped":true},
-    {"lab":"alibaba","id":"qwen3.8-27b:thinking","sourceProvider":"nano-gpt","reference":true,"prices":[{"input":0.15,"output":0.7,"cache":{"read":0.04}}],"scoped":true},
+    {"lab":"alibaba","id":"qwen3.8-27b:thinking","sourceProvider":"nano-gpt","reference":true,"prices":[{"input":0.2,"output":1.4,"cache":{"read":0.02}}],"scoped":true},
     {"lab":"alibaba","id":"qwen3.8-flash","prices":[{"input":0.113,"output":0.382,"cache":{"read":0.014}}]},
     {"lab":"alibaba","id":"qwen3.8-flash-next","sourceProvider":"vultr","reference":true,"prices":[{"input":0.1,"output":0.2}]},
     {"lab":"alibaba","id":"qwen3.8-flash:free","sourceProvider":"aihubmix","reference":true,"prices":[{"input":0,"output":0}],"scoped":true},
@@ -347,7 +347,7 @@ export const GENERATED_PRICE_SNAPSHOT: PriceSnapshot = {
     {"lab":"meta","id":"muse-ember-1.0","prices":[{"input":0.1,"output":0.5,"cache":{"read":0.004}},{"input":0.3,"output":1.5,"cache":{"read":0.012},"tier":{"type":"context","size":200000}}]},
     {"lab":"meta","id":"muse-ember-1.1","prices":[{"input":0.07,"output":0.35,"cache":{"read":0.002}}]},
     {"lab":"meta","id":"muse-ember-1.1:free","sourceProvider":"openrouter","reference":true,"prices":[{"input":0,"output":0}],"scoped":true},
-    {"lab":"meta","id":"muse-glimmer-30b","sourceProvider":"openrouter","reference":true,"prices":[{"input":0.3,"output":1.2,"cache":{"read":0.04}}]},
+    {"lab":"meta","id":"muse-glimmer-30b","sourceProvider":"openrouter","reference":true,"prices":[{"input":0.13,"output":0.9,"cache":{"read":0.02}}]},
     {"lab":"meta","id":"muse-spark-1.1","prices":[{"input":1.25,"output":4.25,"cache":{"read":0.15}}]},
     {"lab":"meta","id":"muse-spark-1.2","prices":[{"input":1.25,"output":4.25,"cache":{"read":0.15}}]},
     {"lab":"meta","id":"muse-spark-1.2:contributor","prices":[{"input":0.1,"output":0.2,"cache":{"read":0.002}}],"scoped":true},
@@ -475,7 +475,7 @@ export const GENERATED_PRICE_SNAPSHOT: PriceSnapshot = {
     {"lab":"nvidia","id":"nemotron-3-ultra-550b-a55b:thinking","sourceProvider":"nano-gpt","reference":true,"prices":[{"input":0.5,"output":2.5,"cache":{"read":0.15}}],"scoped":true},
     {"lab":"nvidia","id":"nemotron-3.5-bolt-e4b","prices":[{"input":0,"output":0}]},
     {"lab":"nvidia","id":"nemotron-3.5-content-safety","sourceProvider":"nano-gpt","reference":true,"prices":[{"input":0.05,"output":0.15,"cache":{"read":0.025}}]},
-    {"lab":"nvidia","id":"nemotron-3.5-lightning","sourceProvider":"openrouter","reference":true,"prices":[{"input":0.05,"output":0.16,"cache":{"read":0.01}}]},
+    {"lab":"nvidia","id":"nemotron-3.5-lightning","sourceProvider":"openrouter","reference":true,"prices":[{"input":0.02,"output":0.09,"cache":{"read":0.005}}]},
     {"lab":"nvidia","id":"nemotron-3.5-lightning:free","sourceProvider":"openrouter","reference":true,"prices":[{"input":0,"output":0}],"scoped":true},
     {"lab":"nvidia","id":"nemotron-3.5-lightning:priority","sourceProvider":"fireworks-ai","reference":true,"prices":[{"input":0.0625,"output":0.25,"cache":{"read":0.0125}}],"scoped":true},
     {"lab":"nvidia","id":"nemotron-3.5-lightning:thinking","sourceProvider":"nano-gpt","reference":true,"prices":[{"input":0.05,"output":0.2,"cache":{"read":0.01}}],"scoped":true},
@@ -621,7 +621,7 @@ export const GENERATED_PRICE_SNAPSHOT: PriceSnapshot = {
     {"lab":"recursive","id":"flint-v1.1","sourceProvider":"vercel","reference":true,"prices":[{"input":0,"output":0}]},
     {"lab":"recursive","id":"flint-v1.1:free","sourceProvider":"opencode","reference":true,"prices":[{"input":0,"output":0,"cache":{"read":0}}],"scoped":true},
     {"lab":"recursive","id":"flint:free","sourceProvider":"opencode","reference":true,"prices":[{"input":0,"output":0,"cache":{"read":0}}],"scoped":true},
-    {"lab":"reflection","id":"beam-1.0-501b-a23b","sourceProvider":"openrouter","reference":true,"prices":[{"input":0.3,"output":1,"cache":{"read":0.04}}]},
+    {"lab":"reflection","id":"beam-1.0-501b-a23b","sourceProvider":"openrouter","reference":true,"prices":[{"input":0.25,"output":1,"cache":{"read":0.05}}]},
     {"lab":"reflection","id":"beam-1.0-501b-a23b:contributor","sourceProvider":"opencode-go","reference":true,"prices":[{"input":0,"output":0,"cache":{"read":0}}],"scoped":true},
     {"lab":"reflection","id":"beam-1.0-501b-a23b:free","sourceProvider":"opencode","reference":true,"prices":[{"input":0,"output":0,"cache":{"read":0}}],"scoped":true},
     {"lab":"rekaai","id":"reka-edge","sourceProvider":"openrouter","reference":true,"prices":[{"input":0.1,"output":0.1}]},
@@ -861,7 +861,7 @@ export const GENERATED_PRICE_SNAPSHOT: PriceSnapshot = {
     "alibaba/qwen4-max:free": ["opencode/qwen4-max-free"],
     "alibaba/qwen4-max:priority": ["fireworks-ai/accounts/fireworks/models/qwen4-max-priority","fireworks-ai/accounts/fireworks/models/qwen4-max@mode:priority"],
     "alibaba/qwen4-max:thinking": ["nano-gpt/qwen/qwen4-max:thinking"],
-    "amazon/ergo-1.0": ["aiand/amazon-fmr/ergo","chutes/amazon-fmr/ergo-tee","coralbricks/amazon-ergo-1.0-value","huggingface/amazon-fmr/ergo","kilo/amazon/ergo-1.0:tee","llmgateway-providers/aws-bedrock/ergo-1.0","llmgateway-providers/flexai/ergo-1.0","llmgateway-providers/inference.net/ergo-1.0","llmgateway-providers/morph/ergo-1.0","llmgateway-providers/reka-ai/ergo-1.0","morph/morph-ergo","nano-gpt/tee/ergo-1.0","ollama-cloud/ergo","opencode/amazon-ergo-1.0","openrouter/amazon/ergo-1.0:tee","requesty/ergo-1.0@us","umans-ai-coding-plan/umans-ergo","umans-ai/umans-ergo","venice/amazon-ergo-1-0"],
+    "amazon/ergo-1.0": ["aiand/amazon-fmr/ergo","chutes/amazon-fmr/ergo-tee","coralbricks/amazon-ergo-1.0-value","huggingface/amazon-fmr/ergo","kilo/amazon/ergo-1.0:tee","llmgateway-providers/aws-bedrock/ergo-1.0","llmgateway-providers/flexai/ergo-1.0","llmgateway-providers/inference.net/ergo-1.0","llmgateway-providers/morph/ergo-1.0","llmgateway-providers/reka-ai/ergo-1.0","morph/morph-ergo","nano-gpt/tee/ergo-1.0","ollama-cloud/ergo","opencode/amazon-ergo-1.0","openrouter/amazon/ergo-1.0:tee","requesty/ergo-1.0@us","synthetic/hf:amazon-fmr/ergo","umans-ai-coding-plan/umans-ergo","umans-ai/umans-ergo","venice/amazon-ergo-1-0"],
     "amazon/nova-2-lite": ["amazon-bedrock/amazon.nova-2-lite-v1:0","amazon-bedrock/eu.amazon.nova-2-lite-v1:0","amazon-bedrock/global.amazon.nova-2-lite-v1:0","amazon-bedrock/jp.amazon.nova-2-lite-v1:0","amazon-bedrock/us.amazon.nova-2-lite-v1:0","sap-ai-core/amazon--nova-lite"],
     "amazon/nova-lite": ["amazon-bedrock/amazon.nova-lite-v1:0","amazon-bedrock/apac.amazon.nova-lite-v1:0","amazon-bedrock/ca.amazon.nova-lite-v1:0","amazon-bedrock/eu.amazon.nova-lite-v1:0","amazon-bedrock/us.amazon.nova-lite-v1:0"],
     "amazon/nova-micro": ["amazon-bedrock/amazon.nova-micro-v1:0","amazon-bedrock/apac.amazon.nova-micro-v1:0","amazon-bedrock/eu.amazon.nova-micro-v1:0","amazon-bedrock/us.amazon.nova-micro-v1:0","sap-ai-core/amazon--nova-micro"],
