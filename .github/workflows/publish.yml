@@ -93,8 +93,9 @@ jobs:
         working-directory: source
       - run: npm test
         working-directory: source
-      - name: Prepare Solid UI (historical releases use their original prepack)
-        run: npm run prepack
+      - name: Run historical package preparation if defined
+        if: steps.source.outputs.sha != github.sha
+        run: npm run prepack --if-present
         working-directory: source
       - name: Pack once for the compatibility matrix and publication
         id: pack

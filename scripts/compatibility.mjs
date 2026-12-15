@@ -4,20 +4,11 @@ import { appendFile, mkdir, readFile, readdir, writeFile } from "node:fs/promise
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
-// Hosts that must always pass before a release is allowed. The minimum host and
-// the host matching the pinned SDK stay explicit; the remaining entries are the
-// last stable release of every historical minor line between the two.
-// npm @opencode/cli-linux-x64 published 2.0.14–2.0.32, 2.1.0–2.1.4,
-// 2.2.0–2.2.7, 2.3.0–2.3.2 and 2.4.0–2.4.3 when this matrix was introduced.
+// The host must transform Solid TSX inside installed packages. The pinned
+// SDK version is independent of this runtime requirement.
 export const HOST_NPM_PACKAGE = "@opencode/cli-linux-x64";
-export const MINIMUM_HOST_VERSION = "2.0.28";
-export const SDK_HOST_VERSION = "2.3.0";
-export const FIXED_OPENCODE_VERSIONS = Object.freeze([
-  MINIMUM_HOST_VERSION,
-  "2.1.4",
-  "2.2.7",
-  SDK_HOST_VERSION,
-]);
+export const MINIMUM_HOST_VERSION = "2.5.0";
+export const FIXED_OPENCODE_VERSIONS = Object.freeze([MINIMUM_HOST_VERSION, "2.5.1"]);
 export const LATEST_STABLE_COUNT = 3;
 
 const stableVersionPattern = /^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$/;
@@ -47,8 +38,9 @@ export function selectLatestStable(versions, count = LATEST_STABLE_COUNT) {
 }
 
 export function latestCompatibilityMatrix({ published, latest, count = LATEST_STABLE_COUNT }) {
-  const versions = selectLatestStable(published, count);
-  if (latest && stableVersionPattern.test(latest) && !versions.includes(latest)) versions.push(latest);
+  const supported = version => stableVersionPattern.test(version) && version.startsWith("2.") && compareVersions(version, MINIMUM_HOST_VERSION) >= 0;
+  const versions = selectLatestStable((published ?? []).filter(supported), count);
+  if (latest && supported(latest) && !versions.includes(latest)) versions.push(latest);
   return {
     include: stableVersions(versions).map(version => ({ opencode: version, channel: "latest" })),
     latest: stableVersions(versions),

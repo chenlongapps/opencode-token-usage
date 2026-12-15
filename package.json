@@ -28,9 +28,8 @@
     "node": ">=22"
   },
   "files": [
-    "index.js",
-    "tui.js",
-    "dist",
+    "src/**/*.ts",
+    "src/**/*.tsx",
     "README.md",
     "README.zh-CN.md",
     "ROADMAP.md",
@@ -39,8 +38,8 @@
     "LICENSE"
   ],
   "exports": {
-    ".": "./dist/index.ts",
-    "./tui": "./dist/tui.js"
+    ".": "./src/index.ts",
+    "./tui": "./src/tui.tsx"
   },
   "scripts": {
     "lint": "eslint . --max-warnings 0",
@@ -50,8 +49,7 @@
     "test:smoke": "node scripts/smoke.mjs",
     "prices:update": "tsx scripts/update-prices.ts",
     "release:patch": "npm version patch",
-    "prepublishOnly": "npm run lint && npm run typecheck && npm test",
-    "prepack": "node scripts/prepare-tui.mjs"
+    "prepublishOnly": "npm run lint && npm run typecheck && npm test"
   },
   "publishConfig": {
     "access": "public",
@@ -66,7 +64,6 @@
     "solid-js": ">=1.9.0"
   },
   "devDependencies": {
-    "@babel/core": "^7.28.0",
     "@eslint/js": "^10.0.1",
     "@opencode/client": "2.3.0",
     "@opencode/schema": "2.3.0",
@@ -75,7 +72,6 @@
     "@opentui/solid": "0.8.4",
     "@types/node": "^22.0.0",
     "@xterm/headless": "6.0.0",
-    "babel-preset-solid": "1.9.16",
     "eslint": "^10.15.0",
     "globals": "^17.14.0",
     "solid-js": "1.9.16",

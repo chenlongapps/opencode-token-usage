@@ -19,7 +19,7 @@
 
 ### Installation
 
-Requires **OpenCode 2** and **Node.js 22+**. See [Compatibility](#compatibility) for verified host versions and the OpenTUI engine caveat.
+Requires **OpenCode 2.x (2.5.0+)** and **Node.js 22+**. See [Compatibility](#compatibility) for verified host versions and the OpenTUI engine caveat.
 
 ```bash
 opencode plugin add @chenlongapps/opencode-token-usage@latest
@@ -69,11 +69,9 @@ For remote sessions, add the package name to `plugins` in your local `~/.config/
 
 ### Compatibility
 
-Requires Node.js 22+ (see the OpenTUI engine note under [Development](#development)). With SDK **2.3.0**, the full packaged integration suite has passed on the four pinned hosts: **2.0.28** (minimum), **2.1.4** and **2.2.7** (last stable release of each intervening minor line), and **2.3.0** (SDK-matched). CI also resolves the three newest stable npm hosts at run time (currently **2.4.1**–**2.4.3**) and deduplicates them against the fixed set. Fixed hosts gate npm publication; latest-stable failures are reported separately and never block a release. Earlier SDK/release combinations were tested on 2.0.9–2.0.11, 2.0.22, 2.0.24, 2.0.26 and 2.1.2; those historical results do not establish compatibility with the current SDK. See the [verification record](docs/verification.md) for tested combinations and boundaries.
+Requires **OpenCode 2.x starting at 2.5.0** and Node.js 22+ (see the OpenTUI engine note under [Development](#development)). The host must transform Solid TSX inside installed packages. Some older hosts activate the server but fail to render the sidebar. The SDK remains pinned to 2.3.0. See the [verification record](docs/verification.md).
 
 Since **0.4.24**, the plugin uses `/token-usage` for details; `/usage` is reserved for OpenCode. Native first-token timestamps improve TTFT and historical TPS when available, with fallbacks for older hosts.
-
-OpenCode **2.3.0 now passes the full suite**, including plugin details alongside built-in `/usage`, native performance timing, history restoration, subagents, forks and compaction. The earlier 6,350 vs 5,080 mismatch was an outdated fixture assumption: background child completion triggers an additional parent model call. Smoke now independently reconciles totals against actual mock-provider requests.
 
 ### Detailed usage
 
@@ -156,7 +154,7 @@ Lint uses ESLint 10 Flat Config with the JavaScript/TypeScript recommended rules
 
 For native TTFT/TPS checks on a host with `time.firstToken`, run `npm run test:smoke -- --performance-only`. This targeted lane verifies streaming timing, the native footer, the historical fallback for concentrated and done-only Responses delivery, and history restoration after reopening; it does not replace the full integration suite.
 
-The OpenCode SDK packages are pinned to `2.3.0`, with OpenTUI `0.8.4` and Solid/compiler `1.9.16`. OpenTUI declares Node.js `>=26.4.0` for its native Node runtime, so npm reports `EBADENGINE` on Node 22; `engine-strict` installations require a Node version meeting that dependency's engine requirement. The plugin's TUI runs inside OpenCode, not as a standalone Node 22 renderer. The project's Node.js 22+ minimum is unchanged; see the [verification record](docs/verification.md) for checks of this dependency set.
+The OpenCode SDK packages are pinned to `2.3.0`, with OpenTUI `0.8.4` and Solid `1.9.16`. OpenTUI declares Node.js `>=26.4.0` for its native Node runtime, so npm reports `EBADENGINE` on Node 22; `engine-strict` installations require a Node version meeting that dependency's engine requirement. The plugin's TUI runs inside OpenCode, not as a standalone Node 22 renderer. The project's Node.js 22+ minimum is unchanged; see the [verification record](docs/verification.md) for checks of this dependency set.
 
 Every push to `main` runs [`publish.yml`](.github/workflows/publish.yml): lint, typecheck, tests, one `npm pack`, and the pinned OpenCode compatibility matrix. If `package.json`'s version increased, the same workflow publishes that exact tarball with npm Trusted Publishing/OIDC, verifies the registry, and then creates the `vX.Y.Z` tag and GitHub Release through the GitHub API. Pull requests and ordinary pushes run the same checks but never publish. Retry an incomplete release by rerunning the failed job or dispatching the same workflow with the original commit SHA, without another version bump. Normally you only need `npm version patch --no-git-tag-version`, commit, and push; see the [release guide](docs/releasing.md).
 
@@ -170,21 +168,21 @@ For a manual refresh, run `npm run prices:update` in a networked environment, re
 
 Performance lifecycle checks also use the real host's active-session API, with ending events withheld from an offscreen monitor, injected reconnect handshakes and an accelerated 25-hour tool/child wait. They verify preservation while running and reclamation after completion without history reads.
 
-By default, smoke uses `opencode` from `PATH`. Stable OpenCode 2 versions from 2.0.9 onward can run; a host not yet verified with the current SDK prints a warning and continues through the actual compatibility checks. Passing the version check alone does not establish compatibility. The SDK dependencies remain pinned independently of your local CLI updates.
+Smoke uses `opencode` from `PATH` by default. The harness allows diagnostic runs on stable 2.x hosts from 2.0.9 onward and warns outside the fixed matrix. See [Compatibility](#compatibility) for the supported range.
 
-CI configures full packaged smoke jobs for the fixed hosts **2.0.28**, **2.1.4**, **2.2.7** and **2.3.0**, plus the three newest stable npm hosts resolved at run time. All jobs share one tarball, use isolated local mock providers, record the actually installed host version and upload per-version diagnostic artifacts. Fixed-host failures fail CI and block publication; latest-stable failures are non-blocking and summarized by `compatibility-report`. A scheduled [Latest compatibility](.github/workflows/compatibility-latest.yml) workflow checks the latest three stable hosts daily and can be dispatched manually; failures open or reuse a GitHub issue and appear as run annotations. Tree totals are checked against actual mock-provider requests: background child-completion notifications can trigger an additional parent call on newer hosts.
+CI configures full packaged smoke jobs for the fixed hosts **2.5.0** and **2.5.1**, plus up to three recent supported stable npm hosts resolved at run time. All jobs share one tarball, use isolated local mock providers, record the actually installed host version and upload per-version diagnostic artifacts. Fixed-host failures fail CI and block publication; latest-stable failures are non-blocking and summarized by `compatibility-report`. A scheduled [Latest compatibility](.github/workflows/compatibility-latest.yml) workflow checks up to three recent supported stable hosts daily and can be dispatched manually; failures open or reuse a GitHub issue and appear as run annotations. Tree totals are checked against actual mock-provider requests: background child-completion notifications can trigger an additional parent call on newer hosts.
 
 To reproduce a baseline with a separately installed binary, without downgrading your normal installation:
 
 ```bash
-OPENCODE_BIN=/absolute/path/to/opencode-2.0.28 npm run test:smoke
+OPENCODE_BIN=/absolute/path/to/opencode-2.5.0 npm run test:smoke
 ```
 
 `OPENCODE_BIN` selects the same executable for the version check, isolated server, and TUI. Relative paths resolve from the directory where you run the command. The host version and selected binary are recorded in the smoke output and `result.json`; see the [verification record](docs/verification.md) for tested combinations.
 
-For a local checkout, run `npm run prepack` after installing dependencies and after each source change. Add the repository's absolute path to the target project's `plugins`.
+For local development, run `npm ci` and add the repository's absolute path to the target project's `plugins`. Restart OpenCode after editing the source. No build step is required.
 
-`npm pack` prepares the package automatically. Type checking uses `tsc --noEmit`. The package keeps plain TypeScript (including the price snapshot) and converts only TSX to Solid JavaScript because older hosts skip Solid transformation under `node_modules`. OpenCode loads both entries. Installation requires no compiler.
+`npm pack` includes the TS and TSX files under `src/`, including the price snapshot. OpenCode loads `src/index.ts` and `src/tui.tsx` through `exports`. Type checking uses `tsc --noEmit`. Packaging and installation require no compilation.
 
 ### Documentation
 

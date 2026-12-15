@@ -20,8 +20,8 @@ main Push（版本提高）─────→ verify + smoke
 workflow_dispatch(sha) ───→ 同一链路；已完成的步骤自动复用或跳过
 ```
 
-1. `resolve` 读取 [`scripts/compatibility.mjs`](../scripts/compatibility.mjs) 的固定兼容宿主（最低 2.0.28、历史 minor 代表 2.1.4／2.2.7、当前 SDK 2.3.0），再从 npm 解析最近三个稳定版本并去重。
-2. `verify` 运行 lint、typecheck、test、`npm run prepack`，再执行一次 `npm pack --ignore-scripts`。当前版本只转换 TSX，其余 TS 原样复制；历史版本沿用对应提交的准备流程。smoke 校验包清单、入口及源码对应关系并隔离安装同一份 tarball。控制器、兼容矩阵和 smoke 工具来自触发运行的 workflow 修订；插件源码来自目标提交。历史提交因此可用当前工具链重测。`pack` 同时比较 Push 前后 `package.json` 版本，写出 `kind=release|check` 和准确源 SHA。
+1. `resolve` 读取 [`scripts/compatibility.mjs`](../scripts/compatibility.mjs) 的固定兼容宿主（最低 2.5.0 和 2.5.1），再从 npm 解析支持范围内最近三个稳定版本并去重。
+2. `verify` 运行 lint、typecheck、test，再执行一次 `npm pack --ignore-scripts`。当前版本直接打包 TS 和 TSX 源码。只有目标 SHA 与工作流 SHA 不同时，才尝试运行历史提交声明的 `prepack`。smoke 校验包清单、入口及源码对应关系并隔离安装同一份 tarball。控制器、兼容矩阵和 smoke 工具来自触发运行的 workflow 修订；插件源码来自目标提交。历史提交因此可用当前工具链重测。`pack` 同时比较 Push 前后 `package.json` 版本，写出 `kind=release|check` 和准确源 SHA。
 3. `smoke` 的固定宿主 job 使用同一个 tarball；最新稳定版 job 允许失败，由 `compatibility-report` 汇总并告警，不影响发布门禁。固定宿主失败会使整个工作流失败，npm 不会发布。
 4. `publish` 只在 main 的版本提高或明确恢复时运行。它下载本次运行 `verify` 上传的 artifact（不跨运行、不填写 artifact ID），再次校验 tarball 的 SHA-512、包内版本和 `gitHead`，然后：
    - npm 没有该版本且它比 `latest` 新：用 CI tarball 执行 `npm publish --provenance`；
@@ -79,7 +79,7 @@ gh workflow run publish.yml --ref main
 
 - **npm：**Trusted Publisher 继续使用 `chenlongapps` / `opencode-token-usage` / **`publish.yml`**，允许 `npm publish`；不需要 `NPM_TOKEN`。发布 job 使用 Node.js 24、npm >=11.5.1 和 `id-token: write`。工作流显示名称改为 `CI / publish` 不影响 Trusted Publisher，因为 npm 绑定的是文件名。如果 npm 配置了 Environment name，发布 job 必须使用同名 GitHub environment。
 - **GitHub：**启用 Actions。`publish` job 需要 `actions: read`（下载同一次运行的 artifact）和 `id-token: write`；`finalize` 需要 `contents: write`（通过 API 创建 Tag／Release）；价格任务需要 `contents: write` 和 `actions: write`（推送 main、dispatch）；兼容性告警需要 `issues: write`。不需要长期 PAT。
-- **分支保护：**PR 必需检查保持 `verify` 与 `smoke (2.0.28)`、`smoke (2.1.4)`、`smoke (2.2.7)`、`smoke (2.3.0)`；动态解析的最新稳定版 job 不应设为必需检查。固定版本由 `scripts/compatibility.mjs` 的 `FIXED_OPENCODE_VERSIONS` 决定；增减固定版本时同步更新分支保护。检查项按 job 名匹配；如果仓库保存了旧的、带 `CI` 工作流名的完整上下文，把前缀改为 `CI / publish`，job 名本身不变。
+- **分支保护：**PR 必需检查保持 `verify` 与 `smoke (2.5.0)`、`smoke (2.5.1)`；动态解析的最新稳定版 job 不应设为必需检查。固定版本由 `scripts/compatibility.mjs` 的 `FIXED_OPENCODE_VERSIONS` 决定；增减固定版本时同步更新分支保护。检查项按 job 名匹配；如果仓库保存了旧的、带 `CI` 工作流名的完整上下文，把前缀改为 `CI / publish`，job 名本身不变。
 - **Tag 权限：**工作流用 GitHub API 创建 ref，而不是 `git push` Tag。这样不需要 GitHub App 的 `workflows` 权限，即使目标提交的树里包含 `.github/workflows` 文件也能创建。
 - **Provenance：**`npm publish --provenance` 为 CI tarball 的字节摘要签名，npm provenance 记录执行发布的工作流及 GitHub SHA。实际构建 SHA 由 tarball 内的 `gitHead`、artifact 清单、发布摘要和最终 Tag 关联。
 

@@ -9,7 +9,6 @@ export default defineConfig(
     ".npm/",
     ".pnpm-store/",
     ".yarn/",
-    "dist/",
     "build/",
     "out/",
     "coverage/",

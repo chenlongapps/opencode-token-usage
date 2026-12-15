@@ -55,35 +55,47 @@ const packed = JSON.parse(execFileSync("tar", ["-xOzf", tarball, "package/packag
 assert.equal(packed.name, packageName);
 assert.equal(packed.version, manifest.version);
 assert.deepEqual(packed.exports, manifest.exports);
-// Historical dispatches still produce the old JS + declaration pairs.
-const legacy = manifest.exports["."]?.import === "./dist/index.js";
-if (!legacy) assert.deepEqual(packed.exports, { ".": "./dist/index.ts", "./tui": "./dist/tui.js" });
-const expectedDist = (await readdir(path.join(sourceRoot, "src"), { recursive: true }))
+// Historical dispatches can point at a prepared package in a separate checkout.
+// Resolve those modules from the archived entry instead of building anything here.
+const entry = packed.exports["."]?.import ?? packed.exports["."];
+const historical = sourceRoot !== path.resolve(repo) && manifest.scripts?.prepack && entry !== "./src/index.ts";
+const moduleRoot = historical ? path.posix.dirname(entry) : "src";
+const extension = path.posix.extname(entry);
+const expectedModules = (await readdir(path.join(sourceRoot, "src"), { recursive: true }))
   .filter(file => /\.tsx?$/.test(file) && !file.endsWith(".d.ts"))
-  .flatMap(file => {
-    const name = file.replace(/\.tsx?$/, "").split(path.sep).join("/");
-    if (legacy) return [`dist/${name}.js`, `dist/${name}.d.ts`];
-    return [`dist/${name}.${file.endsWith(".tsx") ? "js" : "ts"}`];
-  }).sort();
-assert.deepEqual(files.filter(file => file.startsWith("dist/")).sort(), expectedDist, "packed modules must match current sources exactly");
-assert.ok(files.includes("index.js") && files.includes("tui.js") && files.includes("docs/pricing.md"));
-assert.ok(files.every(file => !file.startsWith("test/") && !file.startsWith("node_modules/")));
-if (!legacy) {
-  assert.deepEqual(files.sort(), ["package.json", ...manifest.files.filter(file => file !== "dist"), ...expectedDist].sort());
+  .map(file => `src/${file.split(path.sep).join("/")}`);
+if (!historical) {
+  for (const hook of ["prepack", "prepare", "preinstall", "install", "postinstall"]) {
+    assert.equal(packed.scripts?.[hook], undefined, `unexpected package hook: ${hook}`);
+  }
+  assert.deepEqual(packed.exports, { ".": "./src/index.ts", "./tui": "./src/tui.tsx" });
+  assert.deepEqual(files.sort(), [
+    "package.json", "README.md", "README.zh-CN.md", "ROADMAP.md", "LICENSE",
+    "docs/pricing.md", "docs/verification.md", ...expectedModules,
+  ].sort());
+} else {
+  const compiled = expectedModules.flatMap(file => {
+    const name = path.posix.join(moduleRoot, path.posix.relative("src", file).replace(/\.tsx?$/, ""));
+    if (extension === ".js") return [`${name}.js`, `${name}.d.ts`];
+    return [name + (file.endsWith(".tsx") ? ".js" : extension)];
+  });
+  assert.deepEqual(files.filter(file => file.startsWith(`${moduleRoot}/`)).sort(), compiled.sort());
+  assert.ok(files.includes("index.js") && files.includes("tui.js") && files.includes("docs/pricing.md"));
+  assert.ok(files.every(file => !file.startsWith("test/") && !file.startsWith("node_modules/")));
 }
 await writeFile(path.join(installation, "package.json"), JSON.stringify({ private: true, type: "module" }));
 execFileSync("npm", ["install", tarball, "--no-audit", "--no-fund", "--prefer-offline"], { cwd: installation, env: npmEnv, stdio: "inherit", timeout: 120_000 });
 const plugin = path.join(installation, "node_modules", ...packageName.split("/"));
 // Node's native type stripping excludes node_modules. Only this test process
 // uses tsx. Both OpenCode processes load the installed package themselves.
-if (!legacy) {
-  for (const file of expectedDist.filter(file => file.endsWith(".ts"))) {
-    const source = path.join(sourceRoot, "src", path.relative("dist", file));
-    assert.ok((await readFile(path.join(plugin, file))).equals(await readFile(source)), `stale or modified ${file}`);
+if (!historical) {
+  for (const file of expectedModules) {
+    const source = await readFile(path.join(sourceRoot, file));
+    assert.ok((await readFile(path.join(plugin, file))).equals(source), `stale or modified ${file}`);
   }
-  (await import("tsx/esm/api")).register();
 }
-const installed = name => import(path.join(plugin, "dist", name + (legacy ? ".js" : ".ts")));
+if (extension === ".ts") (await import("tsx/esm/api")).register();
+const installed = name => import(path.join(plugin, moduleRoot, name + extension));
 const { createSource, loadSnapshot, uniqueMessages, viewedMessages } = await installed("services/source");
 const { contextUsage, summarize } = await installed("core/usage");
 const { formatDuration, formatTps } = await installed("ui/presentation");

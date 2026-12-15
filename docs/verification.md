@@ -1,8 +1,14 @@
-# TS 源码与 Solid TSX 打包（2026-12-15）
+# 纯源码包验证（2026-12-15）
+
+当前包直接导出 `src/index.ts` 和 `src/tui.tsx`，无根转发文件、编译步骤或中间输出目录。支持范围从 OpenCode 2.5.0 起，固定检查为 2.5.0 和 2.5.1。SDK 仍为 2.3.0。以下旧版构建命令、兼容矩阵及测试结果只适用于各自当时的包。
+
+本地 macOS arm64、Node 22.23.2、npm 10.9.8 下 lint、typecheck 及 329 项单测通过。2.5.0（`token-usage-smoke-jjoUUA`）和 2.5.1（`token-usage-smoke-FzTqAz`）分别以 npm 打包并隔离安装，完整冒烟均通过。测试使用独立服务端、终端和本地模拟提供商，覆盖侧边栏、详情弹窗、子代理、上下文、计价、性能指标、分叉和压缩。未运行远程 CI 或发布。Node 22 安装时仍有 OpenTUI 引擎警告。
+
+# 历史对照实验（2026-12-15）
 
 对照包将两个入口直接指向 `src/index.ts`、`src/tui.tsx`，保留根转发文件。隔离安装到 `node_modules` 后，2.0.28 和 2.3.0 的服务端激活成功，但 TUI 日志出现 `Cannot find package 'react' imported from …/src/tui.tsx`，空侧边栏超时。2.5.1 能渲染该包。SDK 对应的 OpenTUI 0.8.4 在 `scripts/solid-plugin.js` 中排除了 `node_modules`。2.0.28、2.1.4 的 [Host.resolve](https://github.com/anomalyco/opencode/blob/v2.0.28/packages/plugin/src/host.ts) 另需根入口才能加载本地目录；[2.2.7](https://github.com/anomalyco/opencode/blob/v2.2.7/packages/plugin/src/host.ts) 已支持本地包 exports。
 
-因此保留 `dist/` 作为打包目录。普通 TS 逐字复制，TSX 单文件去类型后按 Solid universal 转换，不再生成声明文件。Node smoke 使用开发依赖 tsx 读取安装包内部模块，宿主进程独立加载。下方历史记录中的全量 build 命令仅适用于当时版本。
+当时保留 `dist/` 作为打包目录。普通 TS 逐字复制，TSX 单文件去类型后按 Solid universal 转换，不再生成声明文件。Node smoke 使用开发依赖 tsx 读取安装包内部模块，宿主进程独立加载。下方历史记录中的全量 build 命令仅适用于当时版本。
 
 # 简化发布链路（2026-12-03）
 

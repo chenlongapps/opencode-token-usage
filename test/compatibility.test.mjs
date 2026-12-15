@@ -25,38 +25,32 @@ test("stable versions sort numerically, drop prereleases and duplicates", () => 
   assert.deepEqual(selectLatestStable(published, 3), ["2.4.1", "2.4.2", "2.4.3"]);
 });
 
-test("the fixed matrix keeps the minimum, SDK and historical minor representatives", () => {
-  assert.deepEqual(FIXED_OPENCODE_VERSIONS, ["2.0.28", "2.1.4", "2.2.7", "2.3.0"]);
-  assert.deepEqual(requiredSmokeJobNames(), ["smoke (2.0.28)", "smoke (2.1.4)", "smoke (2.2.7)", "smoke (2.3.0)"]);
+test("the fixed matrix gates releases on hosts that load installed TSX", () => {
+  assert.deepEqual(FIXED_OPENCODE_VERSIONS, ["2.5.0", "2.5.1"]);
+  assert.deepEqual(requiredSmokeJobNames(), ["smoke (2.5.0)", "smoke (2.5.1)"]);
 });
 
-test("the full matrix combines four fixed hosts and three latest stable hosts", () => {
-  const matrix = fullCompatibilityMatrix({ published, latest: "2.4.3" });
-  assert.deepEqual(matrix.fixed, ["2.0.28", "2.1.4", "2.2.7", "2.3.0"]);
-  assert.deepEqual(matrix.latest, ["2.4.1", "2.4.2", "2.4.3"]);
-  assert.deepEqual(matrix.include.map(entry => entry.opencode),
-    ["2.0.28", "2.1.4", "2.2.7", "2.3.0", "2.4.1", "2.4.2", "2.4.3"]);
-  assert.deepEqual(matrix.include.map(entry => entry.channel),
-    ["fixed", "fixed", "fixed", "fixed", "latest", "latest", "latest"]);
+test("the full matrix combines fixed hosts and newer stable hosts without duplicates", () => {
+  const matrix = fullCompatibilityMatrix({ published: [...published, "2.5.0", "2.5.1", "2.5.2", "2.6.0"], latest: "2.6.0" });
+  assert.deepEqual(matrix.fixed, ["2.5.0", "2.5.1"]);
+  assert.deepEqual(matrix.latest, ["2.5.1", "2.5.2", "2.6.0"]);
+  assert.deepEqual(matrix.include.map(entry => entry.opencode), ["2.5.0", "2.5.1", "2.5.2", "2.6.0"]);
+  assert.deepEqual(matrix.include.map(entry => entry.channel), ["fixed", "fixed", "latest", "latest"]);
 });
 
-test("latest hosts include the npm latest tag even when it is not among the newest three", () => {
-  const matrix = latestCompatibilityMatrix({ published: ["2.4.1", "2.4.2", "2.4.3"], latest: "2.4.0" });
-  assert.deepEqual(matrix.latest, ["2.4.0", "2.4.1", "2.4.2", "2.4.3"]);
+test("latest hosts include a supported npm latest tag outside the newest three", () => {
+  const matrix = latestCompatibilityMatrix({ published: ["2.5.1", "2.5.2", "2.5.3"], latest: "2.5.0" });
+  assert.deepEqual(matrix.latest, ["2.5.0", "2.5.1", "2.5.2", "2.5.3"]);
 });
 
-test("latest hosts are deduplicated against fixed hosts without dropping fixed coverage", () => {
-  const matrix = fullCompatibilityMatrix({
-    published: ["2.0.28", "2.1.4", "2.2.7", "2.3.0"],
-    latest: "2.3.0",
-  });
-  assert.equal(matrix.include.length, 4);
-  assert.deepEqual(matrix.include.map(entry => entry.opencode), ["2.0.28", "2.1.4", "2.2.7", "2.3.0"]);
+test("the latest lane skips unsupported hosts even when fewer than three qualify", () => {
+  const matrix = latestCompatibilityMatrix({ published: [...published, "2.5.0", "3.0.0"], latest: "2.3.0" });
+  assert.deepEqual(matrix.latest, ["2.5.0"]);
 });
 
 test("an unpublished fixed host fails loudly", () => {
-  assert.throws(() => fullCompatibilityMatrix({ published: ["2.0.28", "2.3.0"], latest: "2.3.0" }),
-    /@opencode\/cli-linux-x64@2\.1\.4 is not published on npm/);
+  assert.throws(() => fullCompatibilityMatrix({ published: ["2.5.0"], latest: "2.5.0" }),
+    /@opencode\/cli-linux-x64@2\.5\.1 is not published on npm/);
 });
 
 test("installed host output must match the requested stable version", () => {

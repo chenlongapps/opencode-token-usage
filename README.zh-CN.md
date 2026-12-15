@@ -19,7 +19,7 @@
 
 ### 安装
 
-需要 **OpenCode 2** 和 **Node.js 22+**。已验证宿主版本及 OpenTUI 引擎限制见[兼容性](#兼容性)。
+需要 **OpenCode 2.x（2.5.0 起）** 和 **Node.js 22+**。已验证宿主版本及 OpenTUI 引擎限制见[兼容性](#兼容性)。
 
 ```bash
 opencode plugin add @chenlongapps/opencode-token-usage@latest
@@ -69,11 +69,9 @@ opencode plugin add @chenlongapps/opencode-token-usage@latest
 
 ### 兼容性
 
-需要 Node.js 22+（见[开发](#开发)中的 OpenTUI 引擎说明）。使用 SDK **2.3.0** 的完整打包集成检查已在四个固定宿主上通过：**2.0.28**（最低兼容版本）、**2.1.4** 与 **2.2.7**（中间各 minor 系列的最后一个稳定版）、**2.3.0**（与 SDK 对应）。CI 还会在运行时解析 npm 最近三个稳定版本（当前为 **2.4.1**–**2.4.3**），并与固定集合去重。固定宿主失败会阻止 npm 发布；最新稳定版失败单独报告，不阻塞发布。此前 SDK／发布组合曾验证 2.0.9–2.0.11、2.0.22、2.0.24、2.0.26 和 2.1.2；这些历史结果不代表已验证当前 SDK 的兼容性。已测试组合及边界见[验证记录](docs/verification.md)。
+需要 **OpenCode 2.5.0 及以上的 2.x 稳定版** 和 Node.js 22+（见[开发](#开发)中的 OpenTUI 引擎说明）。插件直接发布源码，宿主须能转换安装包内的 Solid TSX。部分旧版只能激活服务端，无法显示侧边栏。SDK 仍锁定在 2.3.0。详见[验证记录](docs/verification.md)。
 
 从 **0.4.24** 起，插件使用 `/token-usage` 打开详情，`/usage` 留给 OpenCode 原生命令。TTFT 与历史 TPS 在可用时优先采用原生首 token 时间，旧宿主保留回退。
-
-OpenCode **2.3.0 现已通过完整检查**，包含插件详情与原生 `/usage` 共存、原生性能计时、历史恢复、子代理、分叉和压缩。此前 6,350 与 5,080 的差异来自旧夹具假设：后台子代理完成会触发父会话额外调用一次模型。冒烟现按实际模拟提供商请求独立核验总量。
 
 ### 详细用量
 
@@ -156,7 +154,7 @@ lint 使用 ESLint 10 Flat Config 及 JavaScript／TypeScript 推荐规则，不
 
 针对提供 `time.firstToken` 的宿主，可运行 `npm run test:smoke -- --performance-only` 验证原生 TTFT/TPS。该专项检查覆盖流式计时、原生页脚、Responses 集中交付／done-only 的历史降级及重开会话后的历史恢复，不能替代完整集成检查。
 
-OpenCode SDK 包精确锁定为 `2.3.0`，OpenTUI 为 `0.8.4`，Solid 与编译器为 `1.9.16`。OpenTUI 为其原生 Node 运行时声明 Node.js `>=26.4.0`，因此 Node 22 安装时 npm 会输出 `EBADENGINE`；启用 `engine-strict` 时须使用满足该依赖引擎要求的 Node 版本。插件的 TUI 在 OpenCode 内运行，并非独立的 Node 22 渲染器。项目 Node.js 22+ 的最低要求不变；该依赖组合的检查见[验证记录](docs/verification.md)。
+OpenCode SDK 包精确锁定为 `2.3.0`，OpenTUI 为 `0.8.4`，Solid 为 `1.9.16`。OpenTUI 为其原生 Node 运行时声明 Node.js `>=26.4.0`，因此 Node 22 安装时 npm 会输出 `EBADENGINE`；启用 `engine-strict` 时须使用满足该依赖引擎要求的 Node 版本。插件的 TUI 在 OpenCode 内运行，并非独立的 Node 22 渲染器。项目 Node.js 22+ 的最低要求不变；该依赖组合的检查见[验证记录](docs/verification.md)。
 
 每次推送到 `main` 都会运行 [`publish.yml`](.github/workflows/publish.yml)：lint、typecheck、测试、一次 `npm pack` 和固定 OpenCode 兼容矩阵。如果 `package.json` 版本提高，同一工作流会用 npm Trusted Publishing/OIDC 发布这份准确的 tarball，核验 registry 后通过 GitHub API 创建 `vX.Y.Z` Tag 和 GitHub Release。PR 和普通 Push 运行相同检查，但不会发布。未完成的发布可重跑失败 job，或用原提交 SHA 手动触发同一工作流，无须再次升版本。通常只需执行 `npm version patch --no-git-tag-version`、提交并 Push；详见[发布说明](docs/releasing.md)。
 
@@ -170,21 +168,21 @@ OpenCode SDK 包精确锁定为 `2.3.0`，OpenTUI 为 `0.8.4`，Solid 与编译�
 
 性能生命周期检查还会使用真实宿主的活动会话 API，对离屏监视器过滤结束事件、注入重连握手，并加速模拟 25 小时的工具／子代理等待，确认运行时保留状态、结束后无需读取历史即可回收。
 
-默认使用 `PATH` 中的 `opencode`。OpenCode 2.0.9 及之后的稳定版 2.x 可以运行；尚未与当前 SDK 验证的宿主会输出警告，然后继续实际兼容性检查。仅通过版本检查不代表兼容性已验证。SDK 依赖仍独立锁定，不随本机 CLI 更新而自动升级。
+默认使用 `PATH` 中的 `opencode`。冒烟工具仍允许探测 2.0.9 起的旧版 2.x，固定矩阵以外的宿主会收到警告。能运行探测不代表该版本受支持。
 
-CI 为固定宿主 **2.0.28**、**2.1.4**、**2.2.7**、**2.3.0** 以及运行时解析的三个最新稳定 npm 版本配置完整打包冒烟任务。所有任务共用同一份 tarball，使用隔离的本地模拟提供商，记录实际安装的宿主版本并按版本上传诊断产物。固定宿主失败会使 CI 失败并阻止发布；最新稳定版失败不阻塞发布，由 `compatibility-report` 汇总。定时运行的 [Latest compatibility](.github/workflows/compatibility-latest.yml) 工作流每日检查三个最新稳定宿主，也可手动触发；失败会创建或复用 GitHub issue，并在运行中显示注解。会话树总量按实际模拟请求独立核验：新宿主的后台子代理完成通知可能让父会话额外调用一次模型。
+CI 为固定宿主 **2.5.0**、**2.5.1** 以及运行时解析的支持范围内最多三个最新稳定 npm 版本配置完整打包冒烟任务。所有任务共用同一份 tarball，使用隔离的本地模拟提供商，记录实际安装的宿主版本并按版本上传诊断产物。固定宿主失败会使 CI 失败并阻止发布；最新稳定版失败不阻塞发布，由 `compatibility-report` 汇总。定时运行的 [Latest compatibility](.github/workflows/compatibility-latest.yml) 工作流每日检查支持范围内最多三个最新稳定宿主，也可手动触发；失败会创建或复用 GitHub issue，并在运行中显示注解。会话树总量按实际模拟请求独立核验：新宿主的后台子代理完成通知可能让父会话额外调用一次模型。
 
 如需用独立安装的二进制复现基准，而不降级日常使用的安装：
 
 ```bash
-OPENCODE_BIN=/absolute/path/to/opencode-2.0.28 npm run test:smoke
+OPENCODE_BIN=/absolute/path/to/opencode-2.5.0 npm run test:smoke
 ```
 
 `OPENCODE_BIN` 为版本检查、隔离服务端和 TUI 统一选择同一个可执行文件。相对路径以执行命令时的目录为基准解析。smoke 输出和 `result.json` 会记录宿主版本与所选二进制；已测试组合见[验证记录](docs/verification.md)。
 
-从本地仓库加载时，安装依赖后及每次修改源码后运行 `npm run prepack`，将仓库绝对路径加入目标项目的 `plugins`。
+本地开发时，运行 `npm ci` 后将仓库绝对路径加入目标项目的 `plugins`。修改源码后重启 OpenCode 即可，无需构建。
 
-`npm pack` 自动准备发布包。类型检查使用 `tsc --noEmit`。包内保留普通 TypeScript 源码（含价格快照），仅将 TSX 转为 Solid JavaScript，因为旧宿主会跳过 `node_modules` 内的 Solid 转换。OpenCode 负责加载双入口，安装时无需编译器。
+`npm pack` 直接包含 `src/` 下的 TS 和 TSX 文件（含价格快照）。OpenCode 通过 `exports` 加载 `src/index.ts` 和 `src/tui.tsx`。类型检查使用 `tsc --noEmit`，打包和安装均不编译。
 
 ### 文档
 

@@ -10,12 +10,15 @@ test("smoke accepts historical hosts without claiming all were verified with the
   assert.deepEqual(checkOpenCodeVersion("opencode v2.0.22"), { version: "2.0.22", verified: false });
   assert.deepEqual(checkOpenCodeVersion("opencode v2.0.24"), { version: "2.0.24", verified: false });
   assert.deepEqual(checkOpenCodeVersion("opencode v2.0.26"), { version: "2.0.26", verified: false });
-  assert.deepEqual(checkOpenCodeVersion("opencode v2.0.28"), { version: "2.0.28", verified: true });
-  assert.deepEqual(checkOpenCodeVersion("opencode v2.1.4"), { version: "2.1.4", verified: true });
-  assert.deepEqual(checkOpenCodeVersion("opencode v2.2.7"), { version: "2.2.7", verified: true });
-  assert.deepEqual(checkOpenCodeVersion("opencode v2.3.0"), { version: "2.3.0", verified: true });
+  assert.deepEqual(checkOpenCodeVersion("opencode v2.0.28"), { version: "2.0.28", verified: false });
+  assert.deepEqual(checkOpenCodeVersion("opencode v2.1.4"), { version: "2.1.4", verified: false });
+  assert.deepEqual(checkOpenCodeVersion("opencode v2.2.7"), { version: "2.2.7", verified: false });
+  assert.deepEqual(checkOpenCodeVersion("opencode v2.3.0"), { version: "2.3.0", verified: false });
   assert.deepEqual(checkOpenCodeVersion("opencode v2.3.2"), { version: "2.3.2", verified: false });
   assert.deepEqual(checkOpenCodeVersion("opencode v2.4.3"), { version: "2.4.3", verified: false });
+  for (const version of ["2.5.0", "2.5.1"]) {
+    assert.deepEqual(checkOpenCodeVersion(`opencode v${version}`), { version, verified: true });
+  }
 });
 
 test("newer OpenCode 2 hosts can run compatibility checks without updating an allowlist", () => {

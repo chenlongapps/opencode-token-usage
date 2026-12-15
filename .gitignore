@@ -6,7 +6,6 @@ node_modules/
 .pnp.*
 
 # Build, test, and coverage output
-dist/
 build/
 out/
 coverage/
