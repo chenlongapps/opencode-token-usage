@@ -54,7 +54,8 @@ jobs:
           node-version: '22'
           cache: npm
       - run: npm ci
-      - run: npm run build
+      - name: Prepare Solid UI
+        run: npm run prepack
       - name: Pack once for the latest compatibility matrix
         shell: bash
         env:

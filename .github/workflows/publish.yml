@@ -93,7 +93,8 @@ jobs:
         working-directory: source
       - run: npm test
         working-directory: source
-      - run: npm run build
+      - name: Prepare Solid UI (historical releases use their original prepack)
+        run: npm run prepack
         working-directory: source
       - name: Pack once for the compatibility matrix and publication
         id: pack

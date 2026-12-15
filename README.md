@@ -149,7 +149,6 @@ npm ci
 npm run lint
 npm run typecheck
 npm test
-npm run build
 npm run test:smoke
 ```
 
@@ -183,7 +182,9 @@ OPENCODE_BIN=/absolute/path/to/opencode-2.0.28 npm run test:smoke
 
 `OPENCODE_BIN` selects the same executable for the version check, isolated server, and TUI. Relative paths resolve from the directory where you run the command. The host version and selected binary are recorded in the smoke output and `result.json`; see the [verification record](docs/verification.md) for tested combinations.
 
-To load the plugin from source, build the project and add the repository's absolute path to `plugins` in the target project.
+For a local checkout, run `npm run prepack` after installing dependencies and after each source change. Add the repository's absolute path to the target project's `plugins`.
+
+`npm pack` prepares the package automatically. Type checking uses `tsc --noEmit`. The package keeps plain TypeScript (including the price snapshot) and converts only TSX to Solid JavaScript because older hosts skip Solid transformation under `node_modules`. OpenCode loads both entries. Installation requires no compiler.
 
 ### Documentation
 

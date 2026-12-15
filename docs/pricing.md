@@ -33,7 +33,6 @@ npm run prices:update
 npm run lint
 npm run typecheck
 npm test
-npm run build
 npm pack --dry-run
 ```
 

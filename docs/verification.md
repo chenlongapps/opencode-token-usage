@@ -1,3 +1,9 @@
+# TS 源码与 Solid TSX 打包（2026-12-15）
+
+对照包将两个入口直接指向 `src/index.ts`、`src/tui.tsx`，保留根转发文件。隔离安装到 `node_modules` 后，2.0.28 和 2.3.0 的服务端激活成功，但 TUI 日志出现 `Cannot find package 'react' imported from …/src/tui.tsx`，空侧边栏超时。2.5.1 能渲染该包。SDK 对应的 OpenTUI 0.8.4 在 `scripts/solid-plugin.js` 中排除了 `node_modules`。2.0.28、2.1.4 的 [Host.resolve](https://github.com/anomalyco/opencode/blob/v2.0.28/packages/plugin/src/host.ts) 另需根入口才能加载本地目录；[2.2.7](https://github.com/anomalyco/opencode/blob/v2.2.7/packages/plugin/src/host.ts) 已支持本地包 exports。
+
+因此保留 `dist/` 作为打包目录。普通 TS 逐字复制，TSX 单文件去类型后按 Solid universal 转换，不再生成声明文件。Node smoke 使用开发依赖 tsx 读取安装包内部模块，宿主进程独立加载。下方历史记录中的全量 build 命令仅适用于当时版本。
+
 # 简化发布链路（2026-12-03）
 
 旧链路把 CI、发布意图检测和 npm 发布拆成 `ci.yml` → `auto-release.yml`（`workflow_run`）→ `publish.yml` 三个工作流，并用 CI 运行 ID、attempt、artifact ID、源 SHA 和“历史证据搜索”串联。实际故障说明这层间接调度不可靠：

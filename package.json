@@ -32,23 +32,17 @@
     "tui.js",
     "dist",
     "README.md",
+    "README.zh-CN.md",
     "ROADMAP.md",
     "docs/pricing.md",
     "docs/verification.md",
     "LICENSE"
   ],
   "exports": {
-    ".": {
-      "types": "./dist/index.d.ts",
-      "import": "./dist/index.js"
-    },
-    "./tui": {
-      "types": "./dist/tui.d.ts",
-      "import": "./dist/tui.js"
-    }
+    ".": "./dist/index.ts",
+    "./tui": "./dist/tui.js"
   },
   "scripts": {
-    "build": "node scripts/build.mjs",
     "lint": "eslint . --max-warnings 0",
     "lint:fix": "npm run lint -- --fix",
     "typecheck": "tsc --noEmit",
@@ -57,7 +51,7 @@
     "prices:update": "tsx scripts/update-prices.ts",
     "release:patch": "npm version patch",
     "prepublishOnly": "npm run lint && npm run typecheck && npm test",
-    "prepack": "npm run build"
+    "prepack": "node scripts/prepare-tui.mjs"
   },
   "publishConfig": {
     "access": "public",

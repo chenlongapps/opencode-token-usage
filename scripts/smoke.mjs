@@ -13,7 +13,7 @@ import { respond as respondResponses } from "../test/fixtures/responses.mjs";
 const repo = fileURLToPath(new URL("..", import.meta.url));
 // The smoke tooling always runs from the trusted CI checkout. The plugin under
 // test may be a historical commit checked out at another path, so only package
-// metadata and the expected build output follow SMOKE_SOURCE.
+// metadata and the expected package contents follow SMOKE_SOURCE.
 const sourceRoot = path.resolve(process.env.SMOKE_SOURCE ?? repo);
 const performanceOnly = process.argv.includes("--performance-only");
 // OpenCode 2.4 renamed the session picker title. Assert the picker behavior,
@@ -42,7 +42,8 @@ const opencodeVersion = execFileSync(opencode, ["--version"], { env, encoding: "
 const host = checkOpenCodeVersion(opencodeVersion);
 console.log(`Smoke OpenCode: ${opencodeVersion} (${opencode})`);
 if (!host.verified) console.warn(`WARNING: OpenCode ${host.version} has not been verified with the current SDK; running compatibility checks. Verified hosts: ${verifiedOpenCodeVersions.join(", ")}`);
-const packageName = JSON.parse(await readFile(path.join(sourceRoot, "package.json"), "utf8")).name;
+const manifest = JSON.parse(await readFile(path.join(sourceRoot, "package.json"), "utf8"));
+const packageName = manifest.name;
 
 const tarball = process.env.SMOKE_PACKAGE
   ? path.resolve(process.env.SMOKE_PACKAGE)
@@ -50,25 +51,46 @@ const tarball = process.env.SMOKE_PACKAGE
 const files = execFileSync("tar", ["-tzf", tarball], { encoding: "utf8" }).trim().split("\n")
   .filter(file => !file.endsWith("/")).map(file => file.replace(/^package\//, ""));
 const packageFile = path.basename(tarball);
+const packed = JSON.parse(execFileSync("tar", ["-xOzf", tarball, "package/package.json"], { encoding: "utf8" }));
+assert.equal(packed.name, packageName);
+assert.equal(packed.version, manifest.version);
+assert.deepEqual(packed.exports, manifest.exports);
+// Historical dispatches still produce the old JS + declaration pairs.
+const legacy = manifest.exports["."]?.import === "./dist/index.js";
+if (!legacy) assert.deepEqual(packed.exports, { ".": "./dist/index.ts", "./tui": "./dist/tui.js" });
 const expectedDist = (await readdir(path.join(sourceRoot, "src"), { recursive: true }))
   .filter(file => /\.tsx?$/.test(file) && !file.endsWith(".d.ts"))
   .flatMap(file => {
     const name = file.replace(/\.tsx?$/, "").split(path.sep).join("/");
-    return [`dist/${name}.js`, `dist/${name}.d.ts`];
+    if (legacy) return [`dist/${name}.js`, `dist/${name}.d.ts`];
+    return [`dist/${name}.${file.endsWith(".tsx") ? "js" : "ts"}`];
   }).sort();
-assert.deepEqual(files.filter(file => file.startsWith("dist/")).sort(), expectedDist, "packed dist must match current sources exactly");
+assert.deepEqual(files.filter(file => file.startsWith("dist/")).sort(), expectedDist, "packed modules must match current sources exactly");
 assert.ok(files.includes("index.js") && files.includes("tui.js") && files.includes("docs/pricing.md"));
 assert.ok(files.every(file => !file.startsWith("test/") && !file.startsWith("node_modules/")));
+if (!legacy) {
+  assert.deepEqual(files.sort(), ["package.json", ...manifest.files.filter(file => file !== "dist"), ...expectedDist].sort());
+}
 await writeFile(path.join(installation, "package.json"), JSON.stringify({ private: true, type: "module" }));
 execFileSync("npm", ["install", tarball, "--no-audit", "--no-fund", "--prefer-offline"], { cwd: installation, env: npmEnv, stdio: "inherit", timeout: 120_000 });
 const plugin = path.join(installation, "node_modules", ...packageName.split("/"));
-const { createSource, loadSnapshot, uniqueMessages, viewedMessages } = await import(path.join(plugin, "dist/services/source.js"));
-const { contextUsage, summarize } = await import(path.join(plugin, "dist/core/usage.js"));
-const { formatDuration, formatTps } = await import(path.join(plugin, "dist/ui/presentation.js"));
-const { ContextSourceRpc } = await import(path.join(plugin, "dist/services/context/context-rpc.js"));
-const { historicalPerformance, reasoningVisibility } = await import(path.join(plugin, "dist/core/performance.js"));
-const { PerformanceMonitor } = await import(path.join(plugin, "dist/services/performance-monitor.js"));
-const { prepareRuntime, summarizeRuntime } = await import(path.join(plugin, "dist/core/runtime.js"));
+// Node's native type stripping excludes node_modules. Only this test process
+// uses tsx. Both OpenCode processes load the installed package themselves.
+if (!legacy) {
+  for (const file of expectedDist.filter(file => file.endsWith(".ts"))) {
+    const source = path.join(sourceRoot, "src", path.relative("dist", file));
+    assert.ok((await readFile(path.join(plugin, file))).equals(await readFile(source)), `stale or modified ${file}`);
+  }
+  (await import("tsx/esm/api")).register();
+}
+const installed = name => import(path.join(plugin, "dist", name + (legacy ? ".js" : ".ts")));
+const { createSource, loadSnapshot, uniqueMessages, viewedMessages } = await installed("services/source");
+const { contextUsage, summarize } = await installed("core/usage");
+const { formatDuration, formatTps } = await installed("ui/presentation");
+const { ContextSourceRpc } = await installed("services/context/context-rpc");
+const { historicalPerformance, reasoningVisibility } = await installed("core/performance");
+const { PerformanceMonitor } = await installed("services/performance-monitor");
+const { prepareRuntime, summarizeRuntime } = await installed("core/runtime");
 
 let childAgent = "general";
 const requests = [];
@@ -1026,6 +1048,20 @@ const run = async () => {
   const beforeCompaction = await loadSnapshot(source, semanticsTarget.id, new AbortController().signal);
   const originalAssistant = viewedMessages(beforeCompaction).find(message => message.type === "assistant" && message.tokens);
   assert.ok(originalAssistant, "host semantics source has reported usage");
+  const sessionID = semanticsTarget.id;
+  const input = viewedMessages(beforeCompaction).find(message => message.type === "user");
+  assert.ok(input);
+  await client.session.revert.stage({ sessionID, messageID: input.id, files: false });
+  const undone = await loadSnapshot(source, sessionID, new AbortController().signal);
+  const boundary = undone.sessions.get(sessionID).revert?.messageID;
+  assert.equal(boundary, input.id);
+  assert.equal(contextUsage(viewedMessages(undone), undone.model.context, boundary), undefined);
+  assert.equal(summarize(uniqueMessages(undone)).total, 1270);
+  await client.session.revert.clear({ sessionID });
+  const redone = await loadSnapshot(source, sessionID, new AbortController().signal);
+  assert.equal(redone.sessions.get(sessionID).revert, undefined);
+  assert.equal(contextUsage(viewedMessages(redone), redone.model.context)?.used, 1270);
+  console.log("PASS: undo and redo change viewed context without subtracting staged usage");
   const fork = await client.session.fork({ sessionID: semanticsTarget.id });
   let forkSnapshot = await loadSnapshot(source, fork.id, new AbortController().signal);
   assert.equal(forkSnapshot.rootID, fork.id, "a fork is a separate root, not a subagent");

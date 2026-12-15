@@ -2,6 +2,8 @@
 
 包名为 [`@chenlongapps/opencode-token-usage`](https://www.npmjs.com/package/@chenlongapps/opencode-token-usage)，首次发布版本为 `0.2.1`。无作用域名称 `opencode-token-usage` 已由其他作者注册。
 
+本次打包结构、宿主加载限制及本地对照数据见[源码发布验证](source-packaging.md)。
+
 ## 正常发布
 
 发布链路只有一个工作流：[`publish.yml`](../.github/workflows/publish.yml)。
@@ -19,7 +21,7 @@ workflow_dispatch(sha) ───→ 同一链路；已完成的步骤自动复�
 ```
 
 1. `resolve` 读取 [`scripts/compatibility.mjs`](../scripts/compatibility.mjs) 的固定兼容宿主（最低 2.0.28、历史 minor 代表 2.1.4／2.2.7、当前 SDK 2.3.0），再从 npm 解析最近三个稳定版本并去重。
-2. `verify` 运行 lint、typecheck、test、build，并只执行一次 `npm pack`。控制器、兼容矩阵和 smoke 工具来自触发运行的 workflow 修订；插件源码来自目标提交。历史提交因此可用当前工具链重测。`pack` 同时比较 Push 前后 `package.json` 版本，写出 `kind=release|check` 和准确源 SHA。
+2. `verify` 运行 lint、typecheck、test、`npm run prepack`，再执行一次 `npm pack --ignore-scripts`。当前版本只转换 TSX，其余 TS 原样复制；历史版本沿用对应提交的准备流程。smoke 校验包清单、入口及源码对应关系并隔离安装同一份 tarball。控制器、兼容矩阵和 smoke 工具来自触发运行的 workflow 修订；插件源码来自目标提交。历史提交因此可用当前工具链重测。`pack` 同时比较 Push 前后 `package.json` 版本，写出 `kind=release|check` 和准确源 SHA。
 3. `smoke` 的固定宿主 job 使用同一个 tarball；最新稳定版 job 允许失败，由 `compatibility-report` 汇总并告警，不影响发布门禁。固定宿主失败会使整个工作流失败，npm 不会发布。
 4. `publish` 只在 main 的版本提高或明确恢复时运行。它下载本次运行 `verify` 上传的 artifact（不跨运行、不填写 artifact ID），再次校验 tarball 的 SHA-512、包内版本和 `gitHead`，然后：
    - npm 没有该版本且它比 `latest` 新：用 CI tarball 执行 `npm publish --provenance`；

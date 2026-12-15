@@ -149,7 +149,6 @@ npm ci
 npm run lint
 npm run typecheck
 npm test
-npm run build
 npm run test:smoke
 ```
 
@@ -183,7 +182,9 @@ OPENCODE_BIN=/absolute/path/to/opencode-2.0.28 npm run test:smoke
 
 `OPENCODE_BIN` 为版本检查、隔离服务端和 TUI 统一选择同一个可执行文件。相对路径以执行命令时的目录为基准解析。smoke 输出和 `result.json` 会记录宿主版本与所选二进制；已测试组合见[验证记录](docs/verification.md)。
 
-从源码加载时，先构建项目，再将仓库绝对路径加入目标项目的 `plugins`。
+从本地仓库加载时，安装依赖后及每次修改源码后运行 `npm run prepack`，将仓库绝对路径加入目标项目的 `plugins`。
+
+`npm pack` 自动准备发布包。类型检查使用 `tsc --noEmit`。包内保留普通 TypeScript 源码（含价格快照），仅将 TSX 转为 Solid JavaScript，因为旧宿主会跳过 `node_modules` 内的 Solid 转换。OpenCode 负责加载双入口，安装时无需编译器。
 
 ### 文档
 
