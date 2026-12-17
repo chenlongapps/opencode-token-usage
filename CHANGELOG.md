@@ -22,6 +22,13 @@ Price entries reflect the built-in snapshot for that version and do not represen
 
 - CI now runs an OpenCode compatibility matrix against one packaged tarball: fixed hosts 2.0.28 (minimum), 2.1.4 and 2.2.7 (historical minor representatives) plus 2.3.0 (SDK), and the three newest stable npm hosts resolved at run time. Fixed-host failures block publication; latest-stable failures are reported separately. A scheduled Latest compatibility workflow checks the newest stable hosts daily and can be dispatched manually, recording the installed host and per-version diagnostics.
 
+## [0.5.49] - 2026-12-17
+
+### Fixed
+
+- Allow npm installations with the OpenTUI 0.9.13 and 0.9.18 peer pairs used by OpenCode 2.5.1 and 2.6.0, while retaining the previous 0.8.4 peer pair.
+- Check OpenCode 2.6.0’s native TPS and cache-rate display in the real-host smoke suite without changing plugin accounting.
+
 ## [0.5.13] - 2026-11-28
 
 ### Changed

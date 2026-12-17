@@ -1,6 +1,6 @@
 {
   "name": "@chenlongapps/opencode-token-usage",
-  "version": "0.5.48",
+  "version": "0.5.49",
   "description": "OpenCode 2 plugin for session-tree token usage, context window monitoring, estimated costs, and performance metrics (TPS, TTFT, run time).",
   "keywords": [
     "opencode",
@@ -59,8 +59,8 @@
     "@opencode/plugin": "2.3.0"
   },
   "peerDependencies": {
-    "@opentui/core": "0.8.4",
-    "@opentui/solid": "0.8.4",
+    "@opentui/core": "0.8.4 || 0.9.13 || 0.9.18",
+    "@opentui/solid": "0.8.4 || 0.9.13 || 0.9.18",
     "solid-js": ">=1.9.0"
   },
   "devDependencies": {

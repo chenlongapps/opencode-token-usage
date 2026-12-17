@@ -71,6 +71,8 @@ For remote sessions, add the package name to `plugins` in your local `~/.config/
 
 Requires **OpenCode 2.x starting at 2.5.0** and Node.js 22+ (see the OpenTUI engine note under [Development](#development)). The host must transform Solid TSX inside installed packages. Some older hosts activate the server but fail to render the sidebar. The SDK remains pinned to 2.3.0. See the [verification record](docs/verification.md).
 
+The npm peer ranges for `@opentui/core` and `@opentui/solid` include the host pairs for OpenCode 2.5.1 (0.9.13) and 2.6.0 (0.9.18), in addition to the original 0.8.4 development pair. This prevents an npm peer conflict when installing beside those host versions. It does not change the pinned development SDK, or extend support to untested OpenTUI releases.
+
 Since **0.4.24**, the plugin uses `/token-usage` for details; `/usage` is reserved for OpenCode. Native first-token timestamps improve TTFT and historical TPS when available, with fallbacks for older hosts.
 
 ### Detailed usage

@@ -92,6 +92,12 @@ level=WARN ... message="plugin operation failed" component=plugin stage=read
 | `CliRenderer` 帧 API | `setFrameCallback`／`removeFrameCallback`／`clearFrameCallbacks` | 另有 `requestAnimationFrame`／`cancelAnimationFrame`／`onAnimationTick`／`scheduleAnimationTick` 等 |
 | 虚拟模块加载 | 支持命名空间导入；具名缺失导出会导致链接失败 | 同左，且导出齐全 |
 
+## OpenCode 2.6.0 兼容性复核
+
+Linux x64、本地模拟提供商、隔离 XDG，使用实际发布的 OpenCode 二进制、npm 打包安装和 PTY。2.5.1 与 2.6.0 完整冒烟各通过 26 项，包括用量、一级子会话、压缩、分叉、撤销、费用、首次计时和 TUI 交互；2.6.0 的子会话实时计时曾超时一次，最终完整重跑通过。多层／并行会话树的 SDK 统计另经实测；孙层 PTY 专项未取得可验证画面。未测 macOS、Windows、真实服务商或后台预计算压缩。本次不改变统计或 SDK。
+
+原生 TPS 从 2.6.0 起可在隐藏推理或输出突发时取整请求跨度；缓存命中率采用与插件同样的分母，但可按回合或当前会话统计，显示精度也不同。冒烟分别核对原生与插件预期。npm 与 OpenTUI 0.9.18 共装时原包复现 ERESOLVE；修正后对 0.9.13 与 0.9.18 分别验证共装。不把 npm 可解析等同于独立运行 OpenTUI。
+
 ## 修复
 
 - `src/ui/motion.ts` 新增 `animationTickOf()`：从命名空间对象读取 `onAnimationTick`，仅接受函数；缺失时返回 `undefined`。

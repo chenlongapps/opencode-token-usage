@@ -71,6 +71,8 @@ opencode plugin add @chenlongapps/opencode-token-usage@latest
 
 需要 **OpenCode 2.5.0 及以上的 2.x 稳定版** 和 Node.js 22+（见[开发](#开发)中的 OpenTUI 引擎说明）。插件直接发布源码，宿主须能转换安装包内的 Solid TSX。部分旧版只能激活服务端，无法显示侧边栏。SDK 仍锁定在 2.3.0。详见[验证记录](docs/verification.md)。
 
+npm 包的 `@opentui/core`、`@opentui/solid` 同级依赖保留原有 0.8.4，并接受 OpenCode 2.5.1（0.9.13）与 2.6.0（0.9.18）的宿主组合，避免与宿主依赖共同安装时发生 npm 冲突。开发 SDK 不变，不代表支持未经验证的 OpenTUI 版本。
+
 从 **0.4.24** 起，插件使用 `/token-usage` 打开详情，`/usage` 留给 OpenCode 原生命令。TTFT 与历史 TPS 在可用时优先采用原生首 token 时间，旧宿主保留回退。
 
 ### 详细用量

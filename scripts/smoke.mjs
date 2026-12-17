@@ -392,6 +392,21 @@ const openTokenUsage = async (terminal, label) => {
 
 // A focused lane can verify native timing even if unrelated host UI commands
 // change. The full lane remains responsible for dialogs, forks and compaction.
+// On OpenCode 2.6 the native footer uses the request span for hidden
+// reasoning or an implausibly fast first-token span. This is the host
+// oracle, not the plugin's production TPS calculation.
+const nativeFooterTps = ({ time, tokens, content }) => {
+  const generated = tokens.output + tokens.reasoning;
+  const request = Math.max(0, time.streamed - time.created);
+  const first = Math.max(0, time.streamed - (time.firstToken ?? time.created));
+  const reasoningCharacters = content?.reduce((count, part) =>
+    count + (part.type === "reasoning" ? (part.text?.length ?? 0) : 0), 0);
+  const usesRequest = Number(host.version.split(".")[1]) >= 6
+    && ((reasoningCharacters !== undefined && reasoningCharacters < tokens.reasoning)
+      || generated > (first / 1_000) * 3000);
+  return generated / ((usesRequest ? request : first) / 1_000);
+};
+
 const verifyNativePerformance = async (snapshot, tui, sessionID) => {
   const firstAssistant = viewedMessages(snapshot).find(message => message.type === "assistant");
   if (Number(host.version.split(".")[1]) >= 3) assert.ok(Number.isFinite(firstAssistant.time.firstToken),
@@ -411,6 +426,7 @@ const verifyNativePerformance = async (snapshot, tui, sessionID) => {
   const hasReasoningText = reasoning.some(part => part.type === "reasoning" && part.text);
   const hiddenReasoning = !fullReasoning && (hasReasoningText || firstAssistant.tokens.reasoning > 0);
   const tps = hiddenReasoning ? requestTps : deliveryTps;
+  const nativeTps = nativeFooterTps(firstAssistant);
   assert.deepEqual(historicalPerformance(uniqueMessages(snapshot)), { tps, ttft },
     "packed history calculation matches the independent native formula");
   const capturedFirst = streamEvents.find(event => event.type === "session.step.first-token" && event.data.assistantMessageID === firstAssistant.id);
@@ -424,7 +440,7 @@ const verifyNativePerformance = async (snapshot, tui, sessionID) => {
   } finally { replay.dispose(); }
   const matchesPerformance = screen => new RegExp(`TTFT\\s+${(ttft / 1_000).toFixed(1).replace(".", "\\.")}s`).test(screen)
     && tpsRow(screen, `${tps.toFixed(1)} tok/s`)
-    && screen.includes(`· ${deliveryTps.toFixed(1)} tok/s`)
+    && screen.includes(`· ${nativeTps.toFixed(1)} tok/s`)
     // The 2.4 native TUI footer no longer renders TTFT; the event and plugin checks still apply.
     && (Number(host.version.split(".")[1]) > 3 || screen.includes(`${formatDuration(ttft)} ttft`));
   await wait(() => matchesPerformance(tui.screen()), "native footer delivery rate and plugin effective rate agree on timing");
@@ -463,7 +479,7 @@ const verifyConcentratedResponses = async () => {
     const span = time.streamed - time.firstToken;
     assert.ok(span > 0 && span < 100, `${mode}: observed first-output to stream-end span ${span}ms`);
     const ttft = time.firstToken - time.created;
-    const nativeTps = 115 / (span / 1_000);
+    const nativeTps = nativeFooterTps(steps[0]);
     const requestTps = 115 / ((time.streamed - time.created) / 1_000);
     const performance = historicalPerformance(uniqueMessages(snapshot));
     assert.deepEqual(performance, { tps: requestTps, ttft });
@@ -702,6 +718,12 @@ const run = async () => {
   assert.equal(lineNumber(tui.screen(), /\bRun Time\s+/), lineNumber(tui.screen(), /\bTTFT\s+/) + 1, "Run Time is the last metric row");
   assert.ok(lineNumber(tui.screen(), /\bTPS\s+/) < lineNumber(tui.screen(), /\bTTFT\s+/));
   assert.ok(lineNumber(tui.screen(), /Est\. Cost\s+/) < lineNumber(tui.screen(), /\bTPS\s+/));
+  // A single response has both the same inputs and the same scope here.
+  // Native v2.6 rounds the ratio to 83%; the plugin retains one decimal.
+  if (Number(host.version.split(".")[1]) >= 6) {
+    await wait(() => /83% cached/.test(tui.screen()) && /Cache Rate\s+83\.3%/.test(tui.screen()),
+      "native per-session and plugin cache rates agree within display rounding");
+  }
   await tui.save("05-message");
   console.log("PASS: live estimates converge to historical TPS; TTFT and token/context rows update");
   await client.session.wait({ sessionID: root.id });
