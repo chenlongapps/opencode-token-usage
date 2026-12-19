@@ -16,7 +16,7 @@
 
 - 旧包用 tsc 生成 JS、JSX 和声明文件，再由 Babel 对所有 JSX 应用 Solid universal 转换。根文件负责旧版目录加载。
 - [2.0.28 的 Host.resolve](https://github.com/anomalyco/opencode/blob/v2.0.28/packages/plugin/src/host.ts) 对已命名包按子路径解析，服务端先看 server，再看根导出，TUI 看 tui。未提供包名的目录按根文件解析。2.1.4 行为相同。[2.2.7](https://github.com/anomalyco/opencode/blob/v2.2.7/packages/plugin/src/host.ts) 到此次实测的 2.5.1 支持按目录的 name 和 exports 解析。
-- [Bun 源码扫描](https://github.com/anomalyco/opencode/blob/v2.3.0/packages/plugin/src/source.bun.ts)用于依赖跟踪，实际加载交由宿主。[TUI 启动代码](https://github.com/anomalyco/opencode/blob/v2.3.0/packages/tui/src/plugin/runtime-plugin-support.bun.ts)注册 OpenTUI 运行时支持。项目对应的 @opentui/solid 0.8.4 的 scripts/solid-plugin.js 明确排除 node_modules。仅证明工作目录中的 TSX 可以运行，无法推断安装后的行为。
+- [Bun 源码扫描](https://github.com/anomalyco/opencode/blob/v2.3.0/packages/plugin/src/source.bun.ts)用于依赖跟踪，实际加载交由宿主。[TUI 启动代码](https://github.com/anomalyco/opencode/blob/v2.3.0/packages/tui/src/plugin/runtime-plugin-support.bun.ts)注册 OpenTUI 运行时支持。当时项目使用的 @opentui/solid 0.8.4 的 scripts/solid-plugin.js 明确排除 node_modules。仅证明工作目录中的 TSX 可以运行，无法推断安装后的行为。
 - 纯源码对照包导出 src/index.ts 和 src/tui.tsx，根文件转发到相同源文件。2.0.28 和 2.3.0 服务端激活，TUI 均报告 `Cannot find package 'react' imported from …/src/tui.tsx`，侧边栏超时。2.5.1 完整 smoke 通过。当时为兼容旧宿主保留了 TSX 转换。
 
 ## 历史混合包

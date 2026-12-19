@@ -18,9 +18,12 @@ Price entries reflect the built-in snapshot for that version and do not represen
 - Historical commits can be retested with the current CI tooling. CI checks out the controller, compatibility matrix and smoke tooling from `main`, and only the target commit into `source/` for lint, typecheck, tests, build and packing. A historical commit therefore no longer needs to carry `.github/actions/opencode-smoke` or `scripts/compatibility.mjs`, while the tarball is still built from the target commit.
 - OpenCode 2.0.28 no longer loses the sidebar after the rolling animation was added. That host provides an older `@opentui/solid` without `onAnimationTick`, so the named ESM import failed at link time and the whole TUI plugin was skipped. The frame binding is now resolved from a namespace import and the panel falls back to direct values when it is unavailable; hosts with the binding keep the 180 ms roll.
 
+## [0.5.57] - 2026-12-20
+
 ### Changed
 
-- CI now runs an OpenCode compatibility matrix against one packaged tarball: fixed hosts 2.0.28 (minimum), 2.1.4 and 2.2.7 (historical minor representatives) plus 2.3.0 (SDK), and the three newest stable npm hosts resolved at run time. Fixed-host failures block publication; latest-stable failures are reported separately. A scheduled Latest compatibility workflow checks the newest stable hosts daily and can be dispatched manually, recording the installed host and per-version diagnostics.
+- Upgrade the OpenTUI Core and Solid development dependencies from 0.8.4 to 0.9.18. Keep SDK 2.3.0 and the existing peer ranges.
+- Require packaged smoke tests on OpenCode 2.5.0 (minimum), 2.5.1 and 2.6.4. The three latest stable hosts share the same tarball. Overlapping versions run once as required checks. Only failures outside the fixed set are non-blocking and trigger latest-host issue reporting.
 
 ## [0.5.49] - 2026-12-17
 

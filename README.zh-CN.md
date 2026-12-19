@@ -156,7 +156,7 @@ lint 使用 ESLint 10 Flat Config 及 JavaScript／TypeScript 推荐规则，不
 
 针对提供 `time.firstToken` 的宿主，可运行 `npm run test:smoke -- --performance-only` 验证原生 TTFT/TPS。该专项检查覆盖流式计时、原生页脚、Responses 集中交付／done-only 的历史降级及重开会话后的历史恢复，不能替代完整集成检查。
 
-OpenCode SDK 包精确锁定为 `2.3.0`，OpenTUI 为 `0.8.4`，Solid 为 `1.9.16`。OpenTUI 为其原生 Node 运行时声明 Node.js `>=26.4.0`，因此 Node 22 安装时 npm 会输出 `EBADENGINE`；启用 `engine-strict` 时须使用满足该依赖引擎要求的 Node 版本。插件的 TUI 在 OpenCode 内运行，并非独立的 Node 22 渲染器。项目 Node.js 22+ 的最低要求不变；该依赖组合的检查见[验证记录](docs/verification.md)。
+OpenCode SDK 包精确锁定为 `2.3.0`，OpenTUI 两项开发依赖均为 `0.9.18`，Solid 为 `1.9.16`。OpenTUI 为其原生 Node 运行时声明 Node.js `>=26.4.0`，因此 Node 22 安装时 npm 会输出 `EBADENGINE`；启用 `engine-strict` 时须使用满足该依赖引擎要求的 Node 版本。插件的 TUI 在 OpenCode 内运行，并非独立的 Node 22 渲染器。项目 Node.js 22+ 的最低要求不变；该依赖组合的检查见[验证记录](docs/verification.md)。
 
 每次推送到 `main` 都会运行 [`publish.yml`](.github/workflows/publish.yml)：lint、typecheck、测试、一次 `npm pack` 和固定 OpenCode 兼容矩阵。如果 `package.json` 版本提高，同一工作流会用 npm Trusted Publishing/OIDC 发布这份准确的 tarball，核验 registry 后通过 GitHub API 创建 `vX.Y.Z` Tag 和 GitHub Release。PR 和普通 Push 运行相同检查，但不会发布。未完成的发布可重跑失败 job，或用原提交 SHA 手动触发同一工作流，无须再次升版本。通常只需执行 `npm version patch --no-git-tag-version`、提交并 Push；详见[发布说明](docs/releasing.md)。
 
@@ -172,7 +172,7 @@ OpenCode SDK 包精确锁定为 `2.3.0`，OpenTUI 为 `0.8.4`，Solid 为 `1.9.1
 
 默认使用 `PATH` 中的 `opencode`。冒烟工具仍允许探测 2.0.9 起的旧版 2.x，固定矩阵以外的宿主会收到警告。能运行探测不代表该版本受支持。
 
-CI 为固定宿主 **2.5.0**、**2.5.1** 以及运行时解析的支持范围内最多三个最新稳定 npm 版本配置完整打包冒烟任务。所有任务共用同一份 tarball，使用隔离的本地模拟提供商，记录实际安装的宿主版本并按版本上传诊断产物。固定宿主失败会使 CI 失败并阻止发布；最新稳定版失败不阻塞发布，由 `compatibility-report` 汇总。定时运行的 [Latest compatibility](.github/workflows/compatibility-latest.yml) 工作流每日检查支持范围内最多三个最新稳定宿主，也可手动触发；失败会创建或复用 GitHub issue，并在运行中显示注解。会话树总量按实际模拟请求独立核验：新宿主的后台子代理完成通知可能让父会话额外调用一次模型。
+CI 为固定宿主 **2.5.0**、**2.5.1**、**2.6.4** 以及运行时解析的支持范围内最多三个最新稳定 npm 版本配置完整打包冒烟任务。重叠版本只执行一次，按固定宿主检查。所有任务共用同一份 tarball，使用隔离的本地模拟提供商，记录实际安装的宿主版本并按版本上传诊断产物。固定宿主失败会使 CI 失败并阻止发布；最新稳定版失败不阻塞发布，由 `compatibility-report` 汇总。定时运行的 [Latest compatibility](.github/workflows/compatibility-latest.yml) 工作流每日检查支持范围内最多三个最新稳定宿主，也可手动触发；失败会创建或复用 GitHub issue，并在运行中显示注解。会话树总量按实际模拟请求独立核验：新宿主的后台子代理完成通知可能让父会话额外调用一次模型。
 
 如需用独立安装的二进制复现基准，而不降级日常使用的安装：
 

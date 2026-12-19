@@ -8,7 +8,7 @@ import { fileURLToPath } from "node:url";
 // SDK version is independent of this runtime requirement.
 export const HOST_NPM_PACKAGE = "@opencode/cli-linux-x64";
 export const MINIMUM_HOST_VERSION = "2.5.0";
-export const FIXED_OPENCODE_VERSIONS = Object.freeze([MINIMUM_HOST_VERSION, "2.5.1"]);
+export const FIXED_OPENCODE_VERSIONS = Object.freeze([MINIMUM_HOST_VERSION, "2.5.1", "2.6.4"]);
 export const LATEST_STABLE_COUNT = 3;
 
 const stableVersionPattern = /^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$/;

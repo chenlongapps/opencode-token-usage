@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import path from "node:path";
 import { test } from "node:test";
+import { FIXED_OPENCODE_VERSIONS } from "../scripts/compatibility.mjs";
 import { checkOpenCodeVersion, resolveOpenCodeBinary } from "../scripts/smoke-runtime.mjs";
 
 test("smoke accepts historical hosts without claiming all were verified with the current SDK", () => {
@@ -16,7 +17,7 @@ test("smoke accepts historical hosts without claiming all were verified with the
   assert.deepEqual(checkOpenCodeVersion("opencode v2.3.0"), { version: "2.3.0", verified: false });
   assert.deepEqual(checkOpenCodeVersion("opencode v2.3.2"), { version: "2.3.2", verified: false });
   assert.deepEqual(checkOpenCodeVersion("opencode v2.4.3"), { version: "2.4.3", verified: false });
-  for (const version of ["2.5.0", "2.5.1"]) {
+  for (const version of FIXED_OPENCODE_VERSIONS) {
     assert.deepEqual(checkOpenCodeVersion(`opencode v${version}`), { version, verified: true });
   }
 });

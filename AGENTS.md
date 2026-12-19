@@ -22,7 +22,7 @@ npm run test:smoke
 - lint 使用 ESLint Flat Config（`eslint.config.mjs`）及 JS／TypeScript 推荐规则，不负责格式化；`npm run lint:fix` 可自动修复支持的问题。忽略构建产物、依赖、临时目录和生成的价格快照；不启用 React 规则。ESLint 10 在 Node 22 分支要求 >=22.13（也支持 Node >=24），不改变插件运行时 Node >=22 的要求。
 - smoke 打包并隔离安装插件，使用 Python 3 终端、本地模拟提供商和 OpenCode 2 稳定版；可运行 2.0.9 及以上，发布门禁的固定兼容矩阵最低为 2.5.0。未验证宿主只警告，仍执行实际检查。当前 SDK 的已验证宿主及边界见 `docs/verification.md`，旧 SDK 的验证结果不能自动继承。
 - 默认使用 PATH 中的 `opencode`；设置 `OPENCODE_BIN` 可为版本探测、服务端和 TUI 指定同一独立二进制。
-- 发布只使用 `publish.yml`：Push／PR 运行一次 lint、typecheck、test、打包和固定兼容矩阵；仅当 main Push 的版本号提高（或显式恢复）时才发布。控制器、兼容矩阵与 smoke 工具取自触发运行的 `main` 修订，只有插件源码与打包内容取自目标提交，因此历史提交可被当前工具链重测。固定宿主为 2.5.0（最低）和 2.5.1；运行时另取 npm 支持范围内最近三个稳定版本并去重。固定宿主失败阻止发布；最新版失败只汇总告警，不进入发布门禁。`publish` 复用同一工作流 `verify` 上传的 tarball，npm 发布通过后由 `finalize` 使用 GitHub API 创建／复用 Tag 与 Release；失败可重跑对应 job，或用原 SHA dispatch。Tag 不匹配时停止而不覆盖。见 [`docs/releasing.md`](docs/releasing.md)。
+- 发布只使用 `publish.yml`：Push／PR 运行一次 lint、typecheck、test、打包和固定兼容矩阵；仅当 main Push 的版本号提高（或显式恢复）时才发布。控制器、兼容矩阵与 smoke 工具取自触发运行的 `main` 修订，只有插件源码与打包内容取自目标提交，因此历史提交可被当前工具链重测。固定宿主为 2.5.0（最低）、2.5.1 和 2.6.4；运行时另取 npm 支持范围内最近三个稳定版本并去重。固定宿主失败阻止发布；最新版失败只汇总告警，不进入发布门禁。`publish` 复用同一工作流 `verify` 上传的 tarball，npm 发布通过后由 `finalize` 使用 GitHub API 创建／复用 Tag 与 Release；失败可重跑对应 job，或用原 SHA dispatch。Tag 不匹配时停止而不覆盖。见 [`docs/releasing.md`](docs/releasing.md)。
 
 ## 代码导航
 

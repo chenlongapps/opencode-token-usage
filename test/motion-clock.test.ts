@@ -74,6 +74,25 @@ test("a host ticker rolls changes and releases frames once every field lands", (
   });
 });
 
+test("disposing a view mid-roll stops frames and ignores late callbacks", () => {
+  solid.createRoot(dispose => {
+    let rate: (() => number | undefined) | undefined;
+    let frame: ((deltaTime: number, ticks: number, time: number) => void) | undefined;
+    const clock = createMotionClock((fps, callback) => {
+      rate = typeof fps === "function" ? fps : () => fps;
+      frame = callback;
+    }, runtime);
+    const motion = { step: () => assert.fail("disposed motion received a frame") };
+    clock.follow(motion);
+    assert.equal(rate?.(), 60);
+    dispose();
+    assert.equal(rate?.(), undefined);
+    clock.follow(motion);
+    assert.equal(rate?.(), undefined);
+    frame!(16, 1, performance.now());
+  });
+});
+
 test("a session switch reset is shown directly instead of rolling backwards", () => {
   solid.createRoot(dispose => {
     let frame: ((deltaTime: number, ticks: number, time: number) => void) | undefined;

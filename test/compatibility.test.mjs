@@ -26,16 +26,16 @@ test("stable versions sort numerically, drop prereleases and duplicates", () => 
 });
 
 test("the fixed matrix gates releases on hosts that load installed TSX", () => {
-  assert.deepEqual(FIXED_OPENCODE_VERSIONS, ["2.5.0", "2.5.1"]);
-  assert.deepEqual(requiredSmokeJobNames(), ["smoke (2.5.0)", "smoke (2.5.1)"]);
+  assert.deepEqual(FIXED_OPENCODE_VERSIONS, ["2.5.0", "2.5.1", "2.6.4"]);
+  assert.deepEqual(requiredSmokeJobNames(), ["smoke (2.5.0)", "smoke (2.5.1)", "smoke (2.6.4)"]);
 });
 
 test("the full matrix combines fixed hosts and newer stable hosts without duplicates", () => {
-  const matrix = fullCompatibilityMatrix({ published: [...published, "2.5.0", "2.5.1", "2.5.2", "2.6.0"], latest: "2.6.0" });
-  assert.deepEqual(matrix.fixed, ["2.5.0", "2.5.1"]);
-  assert.deepEqual(matrix.latest, ["2.5.1", "2.5.2", "2.6.0"]);
-  assert.deepEqual(matrix.include.map(entry => entry.opencode), ["2.5.0", "2.5.1", "2.5.2", "2.6.0"]);
-  assert.deepEqual(matrix.include.map(entry => entry.channel), ["fixed", "fixed", "latest", "latest"]);
+  const matrix = fullCompatibilityMatrix({ published: [...published, ...FIXED_OPENCODE_VERSIONS, "2.5.2", "2.6.0"], latest: "2.6.4" });
+  assert.deepEqual(matrix.fixed, FIXED_OPENCODE_VERSIONS);
+  assert.deepEqual(matrix.latest, ["2.5.2", "2.6.0", "2.6.4"]);
+  assert.deepEqual(matrix.include.map(entry => entry.opencode), [...FIXED_OPENCODE_VERSIONS, "2.5.2", "2.6.0"]);
+  assert.deepEqual(matrix.include.map(entry => entry.channel), ["fixed", "fixed", "fixed", "latest", "latest"]);
 });
 
 test("latest hosts include a supported npm latest tag outside the newest three", () => {

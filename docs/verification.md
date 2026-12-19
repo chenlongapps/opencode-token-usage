@@ -1,6 +1,28 @@
-# 纯源码包验证（2026-12-15）
+# 纯源码包与宿主兼容性验证
 
-当前包直接导出 `src/index.ts` 和 `src/tui.tsx`，无根转发文件、编译步骤或中间输出目录。支持范围从 OpenCode 2.5.0 起，固定检查为 2.5.0 和 2.5.1。SDK 仍为 2.3.0。以下旧版构建命令、兼容矩阵及测试结果只适用于各自当时的包。
+当前包直接导出 `src/index.ts` 和 `src/tui.tsx`，无根转发文件、编译步骤或中间输出目录。支持范围从 OpenCode 2.5.0 起，固定检查为 2.5.0、2.5.1 和 2.6.4。开发依赖 OpenTUI Core 和 Solid 为 0.9.18，SDK 仍为 2.3.0。以下旧版构建命令、兼容矩阵及测试结果只适用于各自当时的包。
+
+## OpenTUI 0.9.18 与固定宿主（2026-12-20）
+
+本地 macOS arm64，Node.js 22.23.2、npm 10.9.8。通过 `npm ci`、lint、typecheck、330 项单测及 `npm pack`。三个独立的 npm 宿主二进制均通过版本探测，分别使用隔离的安装目录、XDG、服务端、PTY 和本地模拟提供商执行完整 `npm run test:smoke`。
+
+| OpenCode | 完整冒烟 | 本地诊断目录 |
+| --- | --- | --- |
+| 2.5.0（最低） | 通过，26 条 PASS | `token-usage-smoke-avD8zT` |
+| 2.5.1 | 通过，26 条 PASS | `token-usage-smoke-3L0IEq` |
+| 2.6.4 | 通过，26 条 PASS | `token-usage-smoke-XkwX6P` |
+
+三次通过 `SMOKE_PACKAGE` 复用同一个 `chenlongapps-opencode-token-usage-0.5.52.tgz`。重新计算的 SHA-512、npm 打包结果及三个安装锁文件的 integrity 一致。此记录在测试后补写，重新打包会改变包含本文的制品。
+
+```text
+sha512-UJRiIwR8sreefxllCrljqRhBBK7mzNyyPbjXBlHiF6c+W1oyKkZlPNMXpRwskP6x+KpifuT/tut3bsvwKLg2/w==
+```
+
+- 开发树与三个安装树的 `npm ls --all` 均通过。开发树的 `@opencode/theme@2.3.0` 精确依赖私有的 Core 0.8.4，未强制覆盖。三个隔离安装均只有一套 Core／Solid 0.9.18，配合 solid-js 1.9.21（开发版固定 1.9.16）。这些是 npm 安装结果，宿主自行提供 TUI 运行时。Core 仍要求 Node >=26.4.0，Node 22 安装有 `EBADENGINE`。
+- 真实宿主覆盖 TSX 加载、侧边栏刷新、详情及子代理弹窗、多种终端宽度、上下文、费用、TPS、TTFT、Run Time、分叉和压缩。抽查默认主题 ANSI 标题颜色一致。冒烟配置关闭宿主动画，180ms 滚动、无帧 API 时直接显示、卸载时停止帧及监听器清理由单测和源码检查覆盖。未逐帧比对动画、动态切换主题、拖动终端尺寸或在宿主内热卸载插件。
+- 本次 npm 矩阵解析得到 2.6.2、2.6.3、2.6.4，去重后 2.6.4 仅在固定组执行。另用模拟状态核对固定与动态失败报告。未运行 2.6.2／2.6.3 冒烟、远程 CI、真实 Issue 创建或发布。
+
+## 此前的双宿主验证（2026-12-15，OpenTUI 0.8.4）
 
 本地 macOS arm64、Node 22.23.2、npm 10.9.8 下 lint、typecheck 及 329 项单测通过。2.5.0（`token-usage-smoke-jjoUUA`）和 2.5.1（`token-usage-smoke-FzTqAz`）分别以 npm 打包并隔离安装，完整冒烟均通过。测试使用独立服务端、终端和本地模拟提供商，覆盖侧边栏、详情弹窗、子代理、上下文、计价、性能指标、分叉和压缩。未运行远程 CI 或发布。Node 22 安装时仍有 OpenTUI 引擎警告。
 
