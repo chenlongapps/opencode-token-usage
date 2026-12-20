@@ -2,7 +2,7 @@
 import type { PriceSnapshot } from "./price-identity.js";
 
 export const GENERATED_PRICE_SNAPSHOT: PriceSnapshot = {
-  verified: "2026-12-19",
+  verified: "2026-12-20",
   source: "https://models.dev/catalog.json",
   entries: [
     {"lab":"abacusai","id":"smaug-flash","sourceProvider":"abacus","reference":true,"prices":[{"input":0.1,"output":0.4,"cache":{"read":0.005}}]},
@@ -235,7 +235,7 @@ export const GENERATED_PRICE_SNAPSHOT: PriceSnapshot = {
     {"lab":"deepseek","id":"deepseek-v4-pro-0813:thinking","sourceProvider":"nano-gpt","reference":true,"prices":[{"input":1.3,"output":2.6,"cache":{"read":0.1}}],"scoped":true},
     {"lab":"deepseek","id":"deepseek-v4-pro:fast","sourceProvider":"wally","reference":true,"prices":[{"input":1.68,"output":3.38,"cache":{"read":0.14}}],"scoped":true},
     {"lab":"deepseek","id":"deepseek-v4.1-flash","prices":[{"input":0.3,"output":1.2,"cache":{"read":0.006}}],"source":"https://api-docs.deepseek.com/quick_start/pricing"},
-    {"lab":"deepseek","id":"deepseek-v4.1-flash-1017","sourceProvider":"openrouter","reference":true,"prices":[{"input":0.1,"output":0.4,"cache":{"read":0.002}}]},
+    {"lab":"deepseek","id":"deepseek-v4.1-flash-1017","sourceProvider":"openrouter","reference":true,"prices":[{"input":0.098,"output":0.294,"cache":{"read":0.00294}}]},
     {"lab":"deepseek","id":"deepseek-v4.1-flash-1017:fast","sourceProvider":"vercel","reference":true,"prices":[{"input":0.6,"output":2.4,"cache":{"read":0.014}}],"scoped":true},
     {"lab":"deepseek","id":"deepseek-v4.1-flash-1017:flex","sourceProvider":"fireworks-ai","reference":true,"prices":[{"input":0.15,"output":0.6,"cache":{"read":0.003}}],"scoped":true},
     {"lab":"deepseek","id":"deepseek-v4.1-flash-1017:priority","sourceProvider":"abliteratedllm","reference":true,"prices":[{"input":0.3375,"output":1.35,"cache":{"read":0.00675}}],"scoped":true},
@@ -287,7 +287,7 @@ export const GENERATED_PRICE_SNAPSHOT: PriceSnapshot = {
     {"lab":"google","id":"gemini-robotics-er-1.6-preview","sourceProvider":"orcarouter","reference":true,"prices":[{"input":1,"output":5}]},
     {"lab":"google","id":"gemma-2-27b-it","sourceProvider":"openrouter","reference":true,"prices":[{"input":0.65,"output":0.65}]},
     {"lab":"google","id":"gemma-3-12b-it","sourceProvider":"openrouter","reference":true,"prices":[{"input":0.05,"output":0.15}]},
-    {"lab":"google","id":"gemma-3-27b-it","sourceProvider":"openrouter","reference":true,"prices":[{"input":0.08,"output":0.16}]},
+    {"lab":"google","id":"gemma-3-27b-it","sourceProvider":"openrouter","reference":true,"prices":[{"input":0.08,"output":0.45,"cache":{"read":0.04}}]},
     {"lab":"google","id":"gemma-3-4b-it","sourceProvider":"openrouter","reference":true,"prices":[{"input":0.05,"output":0.1}]},
     {"lab":"google","id":"gemma-4-12b-it","sourceProvider":"kitani","reference":true,"prices":[{"input":0.045,"output":0.23,"cache":{"read":0.0225}}]},
     {"lab":"google","id":"gemma-4-26b-a4b-it","sourceProvider":"google-vertex","prices":[{"input":0.15,"output":0.6,"cache":{"read":0.015}}]},
@@ -447,7 +447,7 @@ export const GENERATED_PRICE_SNAPSHOT: PriceSnapshot = {
     {"lab":"moonshotai","id":"kimi-k2-0905","sourceProvider":"helicone","reference":true,"prices":[{"input":0.5,"output":2,"cache":{"read":0.4}}]},
     {"lab":"moonshotai","id":"kimi-k2-instruct","sourceProvider":"edenai","reference":true,"prices":[{"input":0.5,"output":2}]},
     {"lab":"moonshotai","id":"kimi-k2-thinking","sourceProvider":"amazon-bedrock","reference":true,"prices":[{"input":0.6,"output":2.5}]},
-    {"lab":"moonshotai","id":"kimi-k2.5","sourceProvider":"openrouter","reference":true,"prices":[{"input":0.5,"output":2.5,"cache":{"read":0.15}}]},
+    {"lab":"moonshotai","id":"kimi-k2.5","sourceProvider":"openrouter","reference":true,"prices":[{"input":0.6,"output":3}]},
     {"lab":"moonshotai","id":"kimi-k2.5:free","sourceProvider":"opencode","reference":true,"prices":[{"input":0,"output":0,"cache":{"read":0}}],"scoped":true},
     {"lab":"moonshotai","id":"kimi-k2.5:thinking","sourceProvider":"nano-gpt","reference":true,"prices":[{"input":0.6265,"output":3.2187,"cache":{"read":0.16}}],"scoped":true},
     {"lab":"moonshotai","id":"kimi-k2.6","prices":[{"input":0.95,"output":4,"cache":{"read":0.16}}]},
@@ -658,8 +658,8 @@ export const GENERATED_PRICE_SNAPSHOT: PriceSnapshot = {
     {"lab":"stepfun","id":"stepaudio-3-chat","sourceProvider":"stepfun-ai","prices":[{"input":0.5,"output":3.5,"cache":{"read":0.1}}]},
     {"lab":"subquadratic","id":"subq-savant-1.4","sourceProvider":"subq","reference":true,"prices":[{"input":0.1,"output":0.5,"cache":{"read":0.01}}]},
     {"lab":"subquadratic","id":"subq-savant-1.4:free","sourceProvider":"opencode","reference":true,"prices":[{"input":0,"output":0,"cache":{"read":0}}],"scoped":true},
-    {"lab":"substrate-ai","id":"orion-plus-27.1","sourceProvider":"cortecs","reference":true,"prices":[{"input":0.055,"output":0.332,"cache":{"read":0.003}}]},
-    {"lab":"substrate-ai","id":"orion-pro","sourceProvider":"cortecs","reference":true,"prices":[{"input":0.147,"output":1.529,"cache":{"read":0.036}}]},
+    {"lab":"substrate-ai","id":"orion-plus-27.1","sourceProvider":"cortecs","reference":true,"prices":[{"input":0.055,"output":0.333,"cache":{"read":0.003}}]},
+    {"lab":"substrate-ai","id":"orion-pro","sourceProvider":"cortecs","reference":true,"prices":[{"input":0.147,"output":1.53,"cache":{"read":0.036}}]},
     {"lab":"swiss-ai","id":"apertus-70b","sourceProvider":"llmtr","reference":true,"prices":[{"input":0.82,"output":2.92}]},
     {"lab":"swiss-ai","id":"apertus-8b","sourceProvider":"llmtr","reference":true,"prices":[{"input":0.1,"output":0.2}]},
     {"lab":"swiss-ai","id":"apertus-v1.5-70b","sourceProvider":"infomaniak","reference":true,"prices":[{"input":0.87,"output":3.1}]},
