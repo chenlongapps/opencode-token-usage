@@ -2,7 +2,7 @@
 import type { PriceSnapshot } from "./price-identity.js";
 
 export const GENERATED_PRICE_SNAPSHOT: PriceSnapshot = {
-  verified: "2026-12-20",
+  verified: "2026-12-21",
   source: "https://models.dev/catalog.json",
   entries: [
     {"lab":"abacusai","id":"smaug-flash","sourceProvider":"abacus","reference":true,"prices":[{"input":0.1,"output":0.4,"cache":{"read":0.005}}]},
@@ -25,7 +25,7 @@ export const GENERATED_PRICE_SNAPSHOT: PriceSnapshot = {
     {"lab":"alibaba","id":"qwen2.5-coder-32b-instruct","sourceProvider":"openrouter","reference":true,"prices":[{"input":0.66,"output":1}]},
     {"lab":"alibaba","id":"qwen3-14b","sourceProvider":"openrouter","reference":true,"prices":[{"input":0.12,"output":0.24}]},
     {"lab":"alibaba","id":"qwen3-235b-a22b","sourceProvider":"jiekou","reference":true,"prices":[{"input":0.2,"output":0.8}]},
-    {"lab":"alibaba","id":"qwen3-235b-a22b-instruct-2507","sourceProvider":"openrouter","reference":true,"prices":[{"input":0.09,"output":0.55}]},
+    {"lab":"alibaba","id":"qwen3-235b-a22b-instruct-2507","sourceProvider":"openrouter","reference":true,"prices":[{"input":0.14,"output":0.8,"cache":{"read":0.05}}]},
     {"lab":"alibaba","id":"qwen3-235b-a22b-thinking-2507","sourceProvider":"submodel","reference":true,"prices":[{"input":0.2,"output":0.6}]},
     {"lab":"alibaba","id":"qwen3-30b-a3b","sourceProvider":"openrouter","reference":true,"prices":[{"input":0.12,"output":0.5}]},
     {"lab":"alibaba","id":"qwen3-30b-a3b-instruct-2507","sourceProvider":"openrouter","reference":true,"prices":[{"input":0.1,"output":0.3,"cache":{"read":0.1}}]},
@@ -289,8 +289,8 @@ export const GENERATED_PRICE_SNAPSHOT: PriceSnapshot = {
     {"lab":"google","id":"gemini-robotics-er-1.6-preview","sourceProvider":"orcarouter","reference":true,"prices":[{"input":1,"output":5}]},
     {"lab":"google","id":"gemma-2-27b-it","sourceProvider":"openrouter","reference":true,"prices":[{"input":0.65,"output":0.65}]},
     {"lab":"google","id":"gemma-3-12b-it","sourceProvider":"openrouter","reference":true,"prices":[{"input":0.05,"output":0.15}]},
-    {"lab":"google","id":"gemma-3-27b-it","sourceProvider":"openrouter","reference":true,"prices":[{"input":0.08,"output":0.45,"cache":{"read":0.04}}]},
-    {"lab":"google","id":"gemma-3-4b-it","sourceProvider":"openrouter","reference":true,"prices":[{"input":0.04,"output":0.05,"cache":{"read":0.02}}]},
+    {"lab":"google","id":"gemma-3-27b-it","sourceProvider":"openrouter","reference":true,"prices":[{"input":0.08,"output":0.16}]},
+    {"lab":"google","id":"gemma-3-4b-it","sourceProvider":"openrouter","reference":true,"prices":[{"input":0.05,"output":0.1}]},
     {"lab":"google","id":"gemma-4-12b-it","sourceProvider":"kitani","reference":true,"prices":[{"input":0.045,"output":0.23,"cache":{"read":0.0225}}]},
     {"lab":"google","id":"gemma-4-26b-a4b-it","sourceProvider":"google-vertex","prices":[{"input":0.15,"output":0.6,"cache":{"read":0.015}}]},
     {"lab":"google","id":"gemma-4-26b-a4b-it:free","sourceProvider":"openrouter","reference":true,"prices":[{"input":0,"output":0}],"scoped":true},
@@ -452,7 +452,7 @@ export const GENERATED_PRICE_SNAPSHOT: PriceSnapshot = {
     {"lab":"moonshotai","id":"kimi-k2-0905","sourceProvider":"helicone","reference":true,"prices":[{"input":0.5,"output":2,"cache":{"read":0.4}}]},
     {"lab":"moonshotai","id":"kimi-k2-instruct","sourceProvider":"edenai","reference":true,"prices":[{"input":0.5,"output":2}]},
     {"lab":"moonshotai","id":"kimi-k2-thinking","sourceProvider":"amazon-bedrock","reference":true,"prices":[{"input":0.6,"output":2.5}]},
-    {"lab":"moonshotai","id":"kimi-k2.5","sourceProvider":"openrouter","reference":true,"prices":[{"input":0.5,"output":2.5,"cache":{"read":0.15}}]},
+    {"lab":"moonshotai","id":"kimi-k2.5","sourceProvider":"openrouter","reference":true,"prices":[{"input":0.6,"output":3,"cache":{"read":0.1}}]},
     {"lab":"moonshotai","id":"kimi-k2.5:free","sourceProvider":"opencode","reference":true,"prices":[{"input":0,"output":0,"cache":{"read":0}}],"scoped":true},
     {"lab":"moonshotai","id":"kimi-k2.5:thinking","sourceProvider":"nano-gpt","reference":true,"prices":[{"input":0.6265,"output":3.2187,"cache":{"read":0.16}}],"scoped":true},
     {"lab":"moonshotai","id":"kimi-k2.6","prices":[{"input":0.95,"output":4,"cache":{"read":0.16}}]},
@@ -493,7 +493,7 @@ export const GENERATED_PRICE_SNAPSHOT: PriceSnapshot = {
     {"lab":"nvidia","id":"nemotron-3-ultra-550b-a55b:thinking","sourceProvider":"nano-gpt","reference":true,"prices":[{"input":0.5,"output":2.5,"cache":{"read":0.15}}],"scoped":true},
     {"lab":"nvidia","id":"nemotron-3.5-bolt-e4b","prices":[{"input":0,"output":0}]},
     {"lab":"nvidia","id":"nemotron-3.5-content-safety","sourceProvider":"nano-gpt","reference":true,"prices":[{"input":0.05,"output":0.15,"cache":{"read":0.025}}]},
-    {"lab":"nvidia","id":"nemotron-3.5-lightning","sourceProvider":"openrouter","reference":true,"prices":[{"input":0.02,"output":0.096,"cache":{"read":0.01}}]},
+    {"lab":"nvidia","id":"nemotron-3.5-lightning","sourceProvider":"openrouter","reference":true,"prices":[{"input":0.025,"output":0.1,"cache":{"read":0.005}}]},
     {"lab":"nvidia","id":"nemotron-3.5-lightning:free","sourceProvider":"openrouter","reference":true,"prices":[{"input":0,"output":0}],"scoped":true},
     {"lab":"nvidia","id":"nemotron-3.5-lightning:priority","sourceProvider":"fireworks-ai","reference":true,"prices":[{"input":0.0625,"output":0.25,"cache":{"read":0.0125}}],"scoped":true},
     {"lab":"nvidia","id":"nemotron-3.5-lightning:thinking","sourceProvider":"nano-gpt","reference":true,"prices":[{"input":0.05,"output":0.2,"cache":{"read":0.01}}],"scoped":true},
