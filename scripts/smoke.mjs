@@ -8,7 +8,7 @@ import { createServer } from "node:http";
 import { OpenCode } from "@opencode/client";
 import xterm from "@xterm/headless";
 import { checkOpenCodeVersion, resolveOpenCodeBinary, verifiedOpenCodeVersions } from "./smoke-runtime.mjs";
-import { respond as respondResponses } from "../test/fixtures/responses.mjs";
+import { concentratedText, respond as respondResponses } from "../test/fixtures/responses.mjs";
 
 const repo = fileURLToPath(new URL("..", import.meta.url));
 // The smoke tooling always runs from the trusted CI checkout. The plugin under
@@ -464,9 +464,15 @@ const verifyConcentratedResponses = async () => {
     const snapshot = await loadSnapshot(source, session.id, new AbortController().signal);
     const steps = viewedMessages(snapshot).filter(message => message.type === "assistant");
     assert.equal(steps.length, 1);
-    const { id, time, tokens } = steps[0];
+    const { id, time, tokens, content } = steps[0];
     assert.equal(tokens.output, 115);
     assert.equal(tokens.reasoning, 0);
+    assert.equal(content.filter(part => part.type === "text").map(part => part.text).join(""), concentratedText,
+      `${mode}: persisted response text`);
+    const usage = summarize(uniqueMessages(snapshot), snapshot.model.catalog);
+    assert.equal(usage.steps, 1);
+    assert.deepEqual(usage.tokens, { input: 200, output: 115, reasoning: 0, cache: { read: 1000, write: 0 } });
+    assert.equal(usage.total, 1315);
     await wait(() => streamEvents.some(event => event.type === "session.step.ended" && event.data.assistantMessageID === id),
       `${mode} Responses completion event`);
     const events = streamEvents.filter(event => event.data?.assistantMessageID === id);
@@ -475,10 +481,29 @@ const verifyConcentratedResponses = async () => {
     assert.equal(events.find(event => event.type === "session.step.streamed")?.created, time.streamed);
     assert.equal(events.find(event => event.type === "session.step.ended")?.created, time.completed);
     const deltas = events.filter(event => event.type === "session.text.delta");
-    assert.equal(deltas.length, 1, `${mode}: OpenCode sees a single content batch`);
+    // OpenCode may flush the first fragment immediately and buffer the rest.
+    // Concentration is defined by the delivery window, independent of chunking.
+    assert.ok(deltas.length > 0, `${mode}: missing text delivery`);
+    assert.deepEqual(events.map(event => event.type), [
+      "session.step.started", "session.step.first-token", ...deltas.map(() => "session.text.delta"),
+      "session.step.streamed", "session.step.ended",
+    ], `${mode}: delivery order`);
+    assert.equal(deltas.map(event => event.data.delta).join(""), concentratedText, `${mode}: streamed response text`);
     const span = time.streamed - time.firstToken;
     assert.ok(span > 0 && span < 100, `${mode}: observed first-output to stream-end span ${span}ms`);
     const ttft = time.firstToken - time.created;
+    const replay = new PerformanceMonitor();
+    try {
+      let previous = time.firstToken;
+      for (const event of events) {
+        replay.handle(event);
+        if (event.type !== "session.text.delta") continue;
+        assert.ok(typeof event.data.delta === "string" && event.data.delta.length > 0, `${mode}: empty fragment`);
+        assert.ok(previous <= event.created && event.created <= time.streamed, `${mode}: fragment outside delivery order`);
+        previous = event.created;
+        assert.deepEqual(replay.summary([], [session.id]), { ttft }, `${mode}: native TTFT without a live TPS sample`);
+      }
+    } finally { replay.dispose(); }
     const nativeTps = nativeFooterTps(steps[0]);
     const requestTps = 115 / ((time.streamed - time.created) / 1_000);
     const performance = historicalPerformance(uniqueMessages(snapshot));
@@ -494,7 +519,8 @@ const verifyConcentratedResponses = async () => {
       await wait(() => matches(reopened.screen()), "done-only TPS survives reopening");
       reopened.process.kill("SIGTERM");
     }
-    timings[mode] = { session: session.id, time, span, nativeTps, performance };
+    const fragments = deltas.map(event => ({ length: event.data.delta.length, offset: event.created - time.firstToken }));
+    timings[mode] = { session: session.id, time, span, fragments, nativeTps, performance };
     console.log(`PASS: Responses ${mode}: ${span}ms delivery span; native ${nativeTps.toFixed(1)} tok/s, plugin ${requestTps.toFixed(1)} tok/s`);
   }
   return timings;

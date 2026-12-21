@@ -1,4 +1,6 @@
 // Local-only Responses SSE fixtures. They never contact OpenAI or need real credentials.
+export const concentratedText = "The buffered response arrived together. ".repeat(10).trim();
+
 export async function respond(response, data, gates) {
   const base = {
     id: "resp_usage_smoke", object: "response", created_at: Math.floor(Date.now() / 1000),
@@ -22,7 +24,7 @@ export async function respond(response, data, gates) {
   const request = JSON.stringify(data.input);
   const doneOnly = request?.includes("RESPONSES_HISTORY_DONE");
   if (doneOnly || request?.includes("RESPONSES_HISTORY_BURST")) {
-    const text = "The buffered response arrived together. ".repeat(10).trim();
+    const text = concentratedText;
     const answer = message(text);
     const fields = { output_index: 0, item_id: answer.id, content_index: 0 };
     emit("response.output_item.added", { output_index: 0, item: { ...message(""), status: "in_progress" } });
