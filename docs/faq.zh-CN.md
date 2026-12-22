@@ -42,7 +42,7 @@
 
 ## 缓存 token 是否计入 Total？缓存命中率如何计算？
 
-计入。**Total** 为 Input、Output、Reasoning、Cache Read 和 Cache Write 五类之和。**Input** 不含两类缓存 token，**Output** 不含 Reasoning，因此不会重复相加。**Cache Rate** 为 `Cache Read ÷ (Input + Cache Read + Cache Write)`，分母是全部传入 token，而非仅未缓存输入，也不是包含输出的全部 token。详见 [README 的指标定义](../README.zh-CN.md#指标)。
+计入。**Total** 为 Input、Output、Reasoning、Cache Read 和 Cache Write 五类之和。**Input** 不含两类缓存 token，**Output** 不含 Reasoning，因此不会重复相加。**Cache Rate** 为 Last Request 中单次请求的 `Cache Read ÷ (Input + Cache Read + Cache Write)`。**Overall Cache Rate** 为全树累计的 `Σ Cache Read ÷ Σ (Input + Cache Read + Cache Write)`：两者分母都是全部传入 token，而非仅未缓存输入，也不是包含输出的全部 token；全树累计值按 token 数加权，不是各次请求命中率的算术平均。OpenCode 原生 `cached` 只反映最近一次已上报请求，因此可能与累计值不同。详见 [README 的指标定义](../README.zh-CN.md#指标)。
 
 ## 为什么估算费用显示 —、partial 或 $0.00？
 

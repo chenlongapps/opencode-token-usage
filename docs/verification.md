@@ -2,6 +2,10 @@
 
 当前包直接导出 `src/index.ts` 和 `src/tui.tsx`，无根转发文件、编译步骤或中间输出目录。支持范围从 OpenCode 2.5.0 起，固定检查为 2.5.0、2.5.1 和 2.6.4。开发依赖 OpenTUI Core 和 Solid 为 0.9.18，SDK 仍为 2.3.0。以下旧版构建命令、兼容矩阵及测试结果只适用于各自当时的包。
 
+## 缓存指标命名与文档（2026-12-22）
+
+本地 macOS arm64，Node.js 22.23.2、npm 10.9.8。lint、typecheck 及 330 项单测通过。`npm run test:smoke` 使用 PATH 中的 OpenCode 2.6.7 通过全部 26 条检查；该版本不在当前 SDK 的固定验证组内，按既有策略先告警再执行实际检查。新增断言核对侧边栏 `Overall Cache Rate` 与数值在同一行。侧边栏宽度为 42 列（内容 37 列），标签与数值不会换行、截断或错位；`/token-usage` 的 Last Request 保留 `Cache Rate`，Session 与侧边栏使用 `Overall Cache Rate`。未重跑 2.5.0／2.5.1／2.6.4 固定矩阵，未运行远程 CI，未发布 npm。
+
 ## OpenTUI 0.9.18 与固定宿主（2026-12-20）
 
 本地 macOS arm64，Node.js 22.23.2、npm 10.9.8。通过 `npm ci`、lint、typecheck、330 项单测及 `npm pack`。三个独立的 npm 宿主二进制均通过版本探测，分别使用隔离的安装目录、XDG、服务端、PTY 和本地模拟提供商执行完整 `npm run test:smoke`。

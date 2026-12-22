@@ -13,7 +13,7 @@
 * [x] 分页读取完整消息，包括压缩前历史和未打开的子代理
 * [x] 快照替换与继承历史去重，防止重复累计
 * [x] 显示 Input、Output、Reasoning、Cache Read、Cache Write
-* [x] 显示缓存命中率 Cache Rate
+* [x] 显示累计缓存命中率 Overall Cache Rate
 * [x] 显示五类 token 的总量 Total
 * [x] 按当前查看会话的活动模型估算 Est. Cost，支持模型切换
 * [x] 未选模型时使用所在位置的默认模型；缺失适用价格按 0 并标注

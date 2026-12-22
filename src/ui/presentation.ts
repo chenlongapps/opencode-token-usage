@@ -147,6 +147,10 @@ export function formatTps(performance?: PerformanceSummary): string | undefined 
   return `${performance?.tpsEstimated ? "~" : ""}${tps > 0 && tps < 0.1 ? "<0.1" : Math.max(0, tps).toFixed(1)} tok/s`;
 }
 
+/**
+ * Tree totals shared by the sidebar and the dialog's Session view. `Overall Cache Rate`
+ * is token-weighted over the whole tree; requestRows keeps its single-call `Cache Rate`.
+ */
 export function usageRows(summary?: Summary, context?: ContextUsage, performance?: PerformanceSummary, runtime?: RuntimeSummary): readonly (readonly [string, string])[] {
   const t = summary?.tokens;
   const number = (value?: number) => value === undefined ? "—" : formatTokens(value);
@@ -159,7 +163,7 @@ export function usageRows(summary?: Summary, context?: ContextUsage, performance
   );
   if (t && t.cache.write > 0) rows.push(["Cache Write", number(t.cache.write)]);
   rows.push(
-    ["Cache Rate", summary ? `${(summary.cacheRate * 100).toFixed(1)}%` : "—"],
+    ["Overall Cache Rate", summary ? `${(summary.cacheRate * 100).toFixed(1)}%` : "—"],
     ["Total", number(summary?.total)],
   );
   const cost = summary && formatEstimatedCost(summary.cost, summary.costStatus);

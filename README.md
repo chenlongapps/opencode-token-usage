@@ -88,9 +88,9 @@ The dialog is split into five sections with separate statistics:
 | Section | Contents |
 | --- | --- |
 | Context Window | Used / limit and a percentage of the active model's context limit, with a usage bar |
-| Last Request | The five token categories and cache rate of the viewed session's most recent reported call |
+| Last Request | The five token categories and `Cache Rate` of the viewed session's most recent reported call |
 | Context Breakdown | Estimated prompt composition, largest first, with bars |
-| Session | Tree totals: steps, calls, tokens, cache rate, cost (single line, or per-category rows in detailed mode); a separate `Run Time (this session)` row sums only the viewed session's native per-turn response durations |
+| Session | Tree totals: steps, calls, tokens, `Overall Cache Rate`, cost (single line, or per-category rows in detailed mode); a separate `Run Time (this session)` row sums only the viewed session's native per-turn response durations |
 | By Model | Tokens, calls and cost per recorded model, highest cost first; detailed mode shows the rates used for each model's cost estimate |
 
 One line under the title names the session and its active model, and the body never repeats the model name. Compact mode uses `K`/`M` abbreviations (`812`, `139.4K`, `3.70M`), hides empty rows and merges the two tool families in Context Breakdown into a single `Tools` row. Detailed mode shows exact numbers, empty rows, and the `System Tools` / `MCP Tools` split. The sidebar keeps exact numbers and its own layout.
@@ -108,7 +108,8 @@ Costs follow the sidebar's pricing and `partial`/unavailable/free conventions. I
 | `Input` | Input tokens, excluding cache reads and writes |
 | `Output` | Output tokens, excluding reasoning tokens |
 | `Reasoning` | Reasoning tokens |
-| `Cache Rate` | `Cache Read ÷ (Input + Cache Read + Cache Write)` |
+| `Cache Rate` | Last Request's single-call `Cache Read ÷ (Input + Cache Read + Cache Write)` |
+| `Overall Cache Rate` | Session-tree cumulative `Σ Cache Read ÷ Σ (Input + Cache Read + Cache Write)`; token-weighted, not the arithmetic mean of per-call rates |
 | `Total` | Sum of all five token categories |
 | `Context` | Latest context usage after the most recent completed compaction in the viewed session; not aggregated across the subtree |
 | `Steps` | Assistant message count across the session tree, including subagents; follows OpenCode's own stats definition, so compaction and user messages are not steps |
@@ -116,6 +117,8 @@ Costs follow the sidebar's pricing and `partial`/unavailable/free conventions. I
 | `Run Time` | The viewed session's cumulative native per-turn response duration; while running, includes a display-only estimate of the current turn's elapsed time marked with `~`; never adds child-session durations |
 | `TPS` | Tree-wide throughput from reported `Output + Reasoning` and OpenCode timing. While streaming, a valid estimate from delivered text, full reasoning traces and tool input (UTF-8 bytes / 4) takes precedence; provider-declared reasoning summaries are excluded. `~` marks only the live streaming estimate; completed historical TPS is a final value. TPS is hidden when unavailable |
 | `TTFT` | Average time to first token across measurable assistant steps in the tree, preferring OpenCode's native first-token timestamp |
+
+`Overall Cache Rate` sums every assistant and compaction call across the session tree, including subagents. OpenCode's native `cached` value covers only the viewed session's most recent reported request (the same scope as Last Request's `Cache Rate`), so the two can differ in both scope and display precision.
 
 #### Behavior
 
@@ -139,7 +142,7 @@ Costs follow the sidebar's pricing and `partial`/unavailable/free conventions. I
 - Historical `TPS` divides the sum of `Output + Reasoning` by the sum of accepted assistant spans in seconds across the tree. A valid `time.streamed − time.firstToken` of at least 100 ms uses the same per-step span as the OpenCode footer when the step exposes a full reasoning trace (or has no reasoning). This measures throughput over the server-observed delivery span; it cannot recover the model's internal generation speed. Responses bursts, done-only content and transport buffering can compress delivery, and saved timestamps do not reveal batching within a longer span.
 - When the provider reports reasoning tokens but the step exposes only an encrypted/redacted chain, a reasoning summary, an unclassified reasoning trace, or no visible trace, TPS uses `time.streamed − time.created` even if the summary delivery span exceeds 100 ms. This includes hidden reasoning before the first visible token and measures effective request throughput. The same fallback applies when the native delivery span is shorter than one OpenCode delivery batch (100 ms), or the first-token timestamp is missing or invalid. Completed historical TPS is a final value and is not prefixed with `~`; only live streaming estimates use that marker. Steps without usable timing contribute neither tokens nor time to TPS; with no usable steps, the TPS row is hidden. `time.completed` is not a fallback because it can include tool settlement. No model-specific multipliers or TPS caps are applied.
 - `TTFT` prefers native `time.firstToken − time.created` in history and `session.step.first-token` during streaming. A buffered delta cannot overwrite native timing. Older hosts fall back to the first nonempty text/reasoning/tool-input delta, or historical reasoning/tool creation times when measurable; text-only history without a native first-token timestamp has no recoverable TTFT. Native timing survives reopening and live-observation expiry. Retries reusing a message ID replace the previous attempt's sample. TTFT remains the average across measurable steps in the whole tree, whereas OpenCode's footer uses the first measurable step in the current turn, so multi-step/subagent values need not match.
-- Sidebar cumulative numbers (`Steps`, `Input`, `Output`, `Reasoning`, `Cache Read`, `Cache Write`, `Total`, `Context` used/limit/percent and `Est. Cost`) roll from the value already on screen to the new value. The first complete snapshot, newly appearing rows and session switches display directly; the final frame is exactly the reported value. This is display-only and changes no statistics, pricing, controller behavior or history reads. `TPS`, `TTFT` and `Run Time` are not tweened because they refresh every few hundred milliseconds and a 180 ms chase would lag continuously. Hosts whose OpenTUI has no frame-tick binding (OpenCode 2.0.x) show every value directly; only the roll is skipped.
+- Sidebar cumulative numbers (`Steps`, `Input`, `Output`, `Reasoning`, `Cache Read`, `Cache Write`, `Overall Cache Rate`, `Total`, `Context` used/limit/percent and `Est. Cost`) roll from the value already on screen to the new value. The first complete snapshot, newly appearing rows and session switches display directly; the final frame is exactly the reported value. This is display-only and changes no statistics, pricing, controller behavior or history reads. `TPS`, `TTFT` and `Run Time` are not tweened because they refresh every few hundred milliseconds and a 180 ms chase would lag continuously. Hosts whose OpenTUI has no frame-tick binding (OpenCode 2.0.x) show every value directly; only the roll is skipped.
 - Initial read failures display `Unavailable`. Later failures retain the last complete snapshot, display `Not updated`, and retry automatically.
 
 ### Development

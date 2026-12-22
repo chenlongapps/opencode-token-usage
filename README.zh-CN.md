@@ -88,9 +88,9 @@ npm 包的 `@opentui/core`、`@opentui/solid` 同级依赖保留原有 0.8.4，�
 | 区域 | 内容 |
 | --- | --- |
 | Context Window | 已用 / 上限、占活动模型上下文上限的百分比，并带占用条 |
-| Last Request | 被查看会话最近一次已上报调用的五类 token 与缓存命中率 |
+| Last Request | 被查看会话最近一次已上报调用的五类 token 与 `Cache Rate` |
 | Context Breakdown | 提示词构成估算，按占比降序排列并带条形图 |
-| Session | 全树汇总：steps、calls、tokens、缓存率与费用（紧凑模式为单行，详细模式逐类展开）；独立的 `Run Time (this session)` 行仅累计被查看会话每轮原生显示的对话耗时 |
+| Session | 全树汇总：steps、calls、tokens、`Overall Cache Rate` 与费用（紧凑模式为单行，详细模式逐类展开）；独立的 `Run Time (this session)` 行仅累计被查看会话每轮原生显示的对话耗时 |
 | By Model | 各模型的 tokens、calls 与费用，按费用降序；详细模式显示用于估算各模型费用的费率 |
 
 标题下方一行注明会话与当前活动模型，正文不再重复模型名。紧凑模式使用 `K`/`M` 缩写（`812`、`139.4K`、`3.70M`），隐藏零值行，并把 Context Breakdown 中的两类工具合并为一行 `Tools`；详细模式显示精确数字、零值行及 `System Tools` / `MCP Tools` 拆分。侧边栏仍使用精确数字和原有布局。
@@ -108,7 +108,8 @@ npm 包的 `@opentui/core`、`@opentui/solid` 同级依赖保留原有 0.8.4，�
 | `Input` | 输入 token，不含缓存读取和写入 |
 | `Output` | 输出 token，不含推理 token |
 | `Reasoning` | 推理 token |
-| `Cache Rate` | `Cache Read ÷ (Input + Cache Read + Cache Write)` |
+| `Cache Rate` | Last Request 中单次请求的 `Cache Read ÷ (Input + Cache Read + Cache Write)` |
+| `Overall Cache Rate` | 全树累计 `Σ Cache Read ÷ Σ (Input + Cache Read + Cache Write)`；按 token 数加权，不是各次请求命中率的算术平均 |
 | `Total` | 五类 token 之和 |
 | `Context` | 当前会话最后一次已完成压缩后的最新上下文用量，不随子树累计 |
 | `Steps` | 全树（含子代理）的 assistant 消息数，口径与 OpenCode 自带统计一致，compaction 与用户消息不计为 step |
@@ -116,6 +117,8 @@ npm 包的 `@opentui/core`、`@opentui/solid` 同级依赖保留原有 0.8.4，�
 | `Run Time` | 被查看会话自身的累计原生对话耗时；运行中包含仅用于显示的当前轮已耗时估算，以 `~` 标记；不额外叠加子会话耗时 |
 | `TPS` | 根据上报的 `Output + Reasoning` 和 OpenCode 计时计算的全树吞吐。流式进行中时，优先显示已交付文本、完整思维链和工具输入的有效估算（UTF-8 字节数 / 4）；Provider 标记的思维摘要不计入。`~` 仅表示实时流式估算；完成后的历史 TPS 是最终值。无法测量时隐藏 |
 | `TTFT` | 全树中可测 assistant step 的平均首 token 时间，优先使用 OpenCode 原生首 token 时间戳 |
+
+`Overall Cache Rate` 汇总会话树（含子代理）全部 assistant 与 compaction 调用。OpenCode 原生 `cached` 只反映被查看会话最近一次已上报请求（与 Last Request 的 `Cache Rate` 同口径），因此两者统计范围和显示精度都可能不同。
 
 #### 行为
 
@@ -139,7 +142,7 @@ npm 包的 `@opentui/core`、`@opentui/solid` 同级依赖保留原有 0.8.4，�
 - 历史 `TPS` 用全树可计时 assistant 的 `Σ(Output + Reasoning)` 除以 `Σ(采用的时长)`（换算为秒）。有效的 `time.streamed − time.firstToken` 达到 100ms 且 step 暴露完整思维链（或没有推理）时，单步时长与 OpenCode 原生页脚口径一致。它表示服务端观察到的交付跨度内吞吐，无法还原模型内部生成速度。Responses 集中交付、仅在 done 中返回的内容和传输缓冲会压缩交付时长；历史时间戳无法识别较长跨度内的集中交付。
 - Provider 上报了推理 token，但 step 只暴露加密／脱敏思维链、思维摘要、无法分类的推理内容或没有可见思维链时，即使摘要交付跨度超过 100ms，也使用 `time.streamed − time.created` 计算。它包含首个可见 token 之前的隐藏推理时间，表示有效请求吞吐。原生交付跨度不足一个 OpenCode 增量合并周期（100ms），或首 token 时间缺失／无效时，也回退到同一整请求时长。完成后的历史 TPS 是最终值，不加 `~`；`~` 只用于实时流式估算。无法计时的 step 不贡献 TPS 的分子或分母；没有可用样本时隐藏 TPS。`time.completed` 可能包含工具结算，不用于回退。不做模型专属倍率或 TPS 硬限幅。
 - `TTFT` 在历史中优先使用原生 `time.firstToken − time.created`，流式过程中使用 `session.step.first-token`；缓冲后的 delta 不会覆盖原生时间。旧宿主回退到首个非空文本／推理／工具输入 delta，或可测的历史 reasoning／tool 创建时间；没有原生首 token 时间的纯文本历史无法恢复 TTFT。原生时间可在重新打开会话和实时观察过期后恢复。重试复用消息 ID 时替换上次尝试的样本。TTFT 仍是整棵树可测 step 的平均值，而 OpenCode 页脚取当前轮首个可测 step，多步／子代理场景不保证数值相同。
-- 侧边栏累计数字（`Steps`、`Input`、`Output`、`Reasoning`、`Cache Read`、`Cache Write`、`Total`、`Context` 已用／上限／百分比及 `Est. Cost`）会从屏幕上已有的值滚动到新值。首个完整快照、新出现的行及切换会话直接显示，最后一帧精确等于上报值。该效果只属于展示层，不改变统计、定价、控制器行为或历史读取。`TPS`、`TTFT` 和 `Run Time` 不做补间，因为它们每隔几百毫秒就刷新，180ms 的追赶到不了目标会一直滞后。OpenTUI 没有帧 tick 绑定的宿主（OpenCode 2.0.x）直接显示新值，只跳过滚动效果。
+- 侧边栏累计数字（`Steps`、`Input`、`Output`、`Reasoning`、`Cache Read`、`Cache Write`、`Overall Cache Rate`、`Total`、`Context` 已用／上限／百分比及 `Est. Cost`）会从屏幕上已有的值滚动到新值。首个完整快照、新出现的行及切换会话直接显示，最后一帧精确等于上报值。该效果只属于展示层，不改变统计、定价、控制器行为或历史读取。`TPS`、`TTFT` 和 `Run Time` 不做补间，因为它们每隔几百毫秒就刷新，180ms 的追赶到不了目标会一直滞后。OpenTUI 没有帧 tick 绑定的宿主（OpenCode 2.0.x）直接显示新值，只跳过滚动效果。
 - 首次读取失败显示 `Unavailable`；后续失败保留上次完整快照、标注 `Not updated` 并自动重试。
 
 ### 开发

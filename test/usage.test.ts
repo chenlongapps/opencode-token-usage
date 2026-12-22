@@ -36,7 +36,7 @@ test("five disjoint categories, per-message model cost, cache rate, and message 
   assert.deepEqual(value.tokens, { input: 300, output: 50, reasoning: 10, cache: { read: 600, write: 200 } });
   assert.equal(value.total, 1160);
   assert.equal(value.cacheRate, 600 / 1100);
-  assert.equal(usageRows(value).find(([label]) => label === "Cache Rate")?.[1], "54.5%");
+  assert.equal(usageRows(value).find(([label]) => label === "Overall Cache Rate")?.[1], "54.5%");
   assert.ok(Math.abs(value.cost - 0.0018) < 1e-12);
   assert.equal(value.costStatus, "complete");
 });
@@ -76,7 +76,7 @@ test("zero input, missing and invalid fields hide zero-value rows", () => {
   assert.equal(empty.cost, 0);
   assert.equal(empty.costStatus, "empty");
   assert.equal(usageRows(empty).length, 7);
-  assert.equal(usageRows(empty).find(([label]) => label === "Cache Rate")?.[1], "0.0%");
+  assert.equal(usageRows(empty).find(([label]) => label === "Overall Cache Rate")?.[1], "0.0%");
   assert.ok(!usageRows(empty).some(([label]) => label === "Cache Write"));
   assert.ok(!usageRows(empty).some(([label]) => label === "Est. Cost"));
   assert.equal(usageRows().length, 7);
@@ -109,7 +109,7 @@ test("compact numbers, bars and the detailed session rows feed the redesigned di
   assert.equal(summary.steps, 2);
   assert.equal(summary.calls, 2);
   assert.deepEqual(summaryRows(summary).map(([label]) => label), [
-    "Steps", "Calls", "Input", "Output", "Reasoning", "Cache Read", "Cache Rate", "Total", "Est. Cost",
+    "Steps", "Calls", "Input", "Output", "Reasoning", "Cache Read", "Overall Cache Rate", "Total", "Est. Cost",
   ]);
   assert.equal(countLabel(1, "step"), "1 step");
   assert.equal(countLabel(2, "step"), "2 steps");
@@ -506,7 +506,7 @@ test("context row leads the panel and carries the percentage inline", () => {
     ["Output", "10,000"],
     ["Reasoning", "2,400"],
     ["Cache Read", "0"],
-    ["Cache Rate", "0.0%"],
+    ["Overall Cache Rate", "0.0%"],
     ["Total", "72,400"],
     ["Est. Cost", "$0.22"],
   ]);

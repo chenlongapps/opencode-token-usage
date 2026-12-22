@@ -556,7 +556,9 @@ const run = async () => {
   assert.ok(childAgent, "a built-in subagent is available");
   const root = await client.session.create({ location: { directory: project }, title: "Token Usage Smoke", permissions: [{ action: "*", resource: "*", effect: "allow" }] });
   const tui = openTui(root.id);
-  await wait(() => /Token Usage/.test(tui.screen()) && /Cache Rate\s+0\.0%/.test(tui.screen()), "empty sidebar");
+  await wait(() => /Token Usage/.test(tui.screen()) && /Overall Cache Rate\s+0\.0%/.test(tui.screen()), "empty sidebar");
+  const emptyCacheRow = tui.screen().split("\n").find(line => line.includes("Overall Cache Rate")) ?? "";
+  assert.match(emptyCacheRow, /Overall Cache Rate[ \t]+0\.0%/, "sidebar cache label and value share one row");
   assert.match(tui.screen(), /Steps\s+0\b/, "empty session shows zero steps");
   assert.equal(await ownRuntime(root.id), 0, "empty session has genuine zero run time");
   assert.doesNotMatch(tui.screen(), /Run Time/, "empty session hides the zero runtime row");
@@ -645,7 +647,7 @@ const run = async () => {
   assert.doesNotMatch(emptyChildTui.screen().split("\n").find(line => line.includes("Token Usage ·")) ?? "", /\bTime\b/,
     "empty child summary hides zero runtime");
   emptyChildTui.click("Token Usage ·");
-  await wait(() => /Steps\s+0\b/.test(emptyChildTui.screen()) && /Cache Rate\s+0\.0%/.test(emptyChildTui.screen()), "empty child usage dialog");
+  await wait(() => /Steps\s+0\b/.test(emptyChildTui.screen()) && /Overall Cache Rate\s+0\.0%/.test(emptyChildTui.screen()), "empty child usage dialog");
   assert.doesNotMatch(emptyChildTui.screen(), /Run Time/, "empty child dialog hides zero runtime");
   await emptyChildTui.save("01-empty-child-usage-dialog");
   const emptyNarrowChild = openTui(emptyChild.id, { cols: 48, rows: 28 });
@@ -704,7 +706,7 @@ const run = async () => {
   await new Promise(resolve => setTimeout(resolve, 100));
   tui.send("\r");
   await wait(() => !sessionPicker.test(tui.screen()) && /Token Usage/.test(tui.screen())
-    && /Cache Rate\s+0\.0%/.test(tui.screen()) && !/\bTPS\b/.test(tui.screen()), "return to empty root session");
+    && /Overall Cache Rate\s+0\.0%/.test(tui.screen()) && !/\bTPS\b/.test(tui.screen()), "return to empty root session");
 
   const firstPrompt = client.session.prompt({ sessionID: root.id, text: "FIRST_SMOKE Return SMOKE_OK." });
   await wait(() => /TPS\s+~[\d.]+ tok\/s/.test(tui.screen()) && /TTFT\s+[\d.]+s/.test(tui.screen()), "live TPS and TTFT");
@@ -747,8 +749,10 @@ const run = async () => {
   // A single response has both the same inputs and the same scope here.
   // Native v2.6 rounds the ratio to 83%; the plugin retains one decimal.
   if (Number(host.version.split(".")[1]) >= 6) {
-    await wait(() => /83% cached/.test(tui.screen()) && /Cache Rate\s+83\.3%/.test(tui.screen()),
+    await wait(() => /83% cached/.test(tui.screen()) && /Overall Cache Rate\s+83\.3%/.test(tui.screen()),
       "native per-session and plugin cache rates agree within display rounding");
+    const populatedCacheRow = tui.screen().split("\n").find(line => line.includes("Overall Cache Rate")) ?? "";
+    assert.match(populatedCacheRow, /Overall Cache Rate[ \t]+83\.3%/, "sidebar cache row keeps its alignment when populated");
   }
   await tui.save("05-message");
   console.log("PASS: live estimates converge to historical TPS; TTFT and token/context rows update");

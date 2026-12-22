@@ -42,7 +42,7 @@ They answer different questions. **Context Window** uses the viewed session's la
 
 ## Are cache tokens included in Total, and how is the cache rate calculated?
 
-Yes. **Total** adds Input, Output, Reasoning, Cache Read and Cache Write. **Input** excludes both cache categories, and **Output** excludes Reasoning, so those categories are not counted twice. **Cache Rate** is `Cache Read ÷ (Input + Cache Read + Cache Write)`: its denominator is all incoming tokens, not just uncached input or all tokens including output. See the [README's metric definitions](../README.md#metrics).
+Yes. **Total** adds Input, Output, Reasoning, Cache Read and Cache Write. **Input** excludes both cache categories, and **Output** excludes Reasoning, so those categories are not counted twice. **Cache Rate** is Last Request's single-call `Cache Read ÷ (Input + Cache Read + Cache Write)`. **Overall Cache Rate** is the session-tree cumulative `Σ Cache Read ÷ Σ (Input + Cache Read + Cache Write)`: both denominators are all incoming tokens, not just uncached input or all tokens including output, and the overall rate is token-weighted rather than the arithmetic mean of per-call rates. OpenCode's native `cached` covers only the latest reported request, so it can differ from the overall value. See the [README's metric definitions](../README.md#metrics).
 
 ## Why does estimated cost show —, partial or $0.00?
 

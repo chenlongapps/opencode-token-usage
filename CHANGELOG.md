@@ -12,6 +12,10 @@ Price entries reflect the built-in snapshot for that version and do not represen
 
 - Sidebar cumulative numbers now roll from the value already on screen to the new value. The first complete snapshot, newly appearing rows and session switches are shown directly. This is display-only: statistics, pricing, controller behavior and history reads are unchanged. TPS, TTFT and Run Time are not tweened because their frequent refresh would keep a long animation permanently behind.
 
+### Changed
+
+- Rename the sidebar's tree-wide cache metric to `Overall Cache Rate` and document its cumulative formula (`Σ Cache Read ÷ Σ (Input + Cache Read + Cache Write)`). Calculation, scope and precision are unchanged. Last Request keeps `Cache Rate` because its section already scopes the value to one call; OpenCode's native `cached` still reports only the latest reported request.
+
 ### Fixed
 
 - Auto release no longer aborts because a historical CI record lacks a newly added fixed-host job. `detect` reports and skips records with missing jobs, expired artifacts or a package built from another commit, then keeps searching other runs for the same SHA; when none qualifies it requests one full CI run for that same SHA. Fixed-host test failures, API outages, untrusted runs and artifact digest/SHA anomalies still abort.
