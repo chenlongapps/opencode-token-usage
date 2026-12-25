@@ -71,7 +71,7 @@ gh workflow run publish.yml --ref main
 
 ## 自动价格 patch
 
-[`update-prices.yml`](../.github/workflows/update-prices.yml) 每 4 小时检查 models.dev，也可在 `main` 手动启动。快照无变化时结束；有变化时先检查差异及允许修改的三个文件，再同步提升 patch 并快进推送价格提交。`GITHUB_TOKEN` 推送不会触发 Push 工作流，因此价格任务显式 dispatch `publish.yml` 并传入刚推送的 SHA。之后使用相同的完整 CI 和发布链路。
+[`update-prices.yml`](../.github/workflows/update-prices.yml) 每 8 小时检查 models.dev，也可在 `main` 手动启动。快照无变化时结束；有变化时先检查差异及允许修改的三个文件，再同步提升 patch 并快进推送价格提交。`GITHUB_TOKEN` 推送不会触发 Push 工作流，因此价格任务显式 dispatch `publish.yml` 并传入刚推送的 SHA。之后使用相同的完整 CI 和发布链路。
 
 未上架的手动版本会使价格任务延期。属于价格更新的未完成版本（包括 npm 已发布但尚缺 Tag 或 Release）会按原价格提交 SHA 恢复，避免再次提升 patch。并行 Push 若先改变 `main`，价格提交的非快进推送会失败。如果仓库规则要求所有改动通过 PR 才能进 `main`，现有价格机器人直推策略需要按仓库规则调整。
 

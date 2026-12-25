@@ -2,8 +2,8 @@ name: Update model prices
 
 on:
   schedule:
-    # Every 4 hours, on the hour (UTC).
-    - cron: '0 */4 * * *'
+    # Every 8 hours, on the hour (UTC).
+    - cron: '0 */8 * * *'
   workflow_dispatch:
 
 permissions:

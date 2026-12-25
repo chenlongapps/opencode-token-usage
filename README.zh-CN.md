@@ -163,7 +163,7 @@ OpenCode SDK 包精确锁定为 `2.3.0`，OpenTUI 两项开发依赖均为 `0.9.
 
 每次推送到 `main` 都会运行 [`publish.yml`](.github/workflows/publish.yml)：lint、typecheck、测试、一次 `npm pack` 和固定 OpenCode 兼容矩阵。如果 `package.json` 版本提高，同一工作流会用 npm Trusted Publishing/OIDC 发布这份准确的 tarball，核验 registry 后通过 GitHub API 创建 `vX.Y.Z` Tag 和 GitHub Release。PR 和普通 Push 运行相同检查，但不会发布。未完成的发布可重跑失败 job，或用原提交 SHA 手动触发同一工作流，无须再次升版本。通常只需执行 `npm version patch --no-git-tag-version`、提交并 Push；详见[发布说明](docs/releasing.md)。
 
-[价格更新工作流](.github/workflows/update-prices.yml) 每 4 小时检查 models.dev，也可在 `main` 上通过 **Run workflow** 手动触发。快照变化时提升 patch 版本，将快照及 package 文件快进推送到 `main`，并显式为该提交触发 `publish.yml`，复用同一套 CI 和 npm 发布门槛。未完成的价格发布恢复原提交；未上架的手动版本会使价格更新延期。仓库必须允许 GitHub Actions 推送 `main`；npm 必须信任 `publish.yml` 并允许执行 `npm publish`。
+[价格更新工作流](.github/workflows/update-prices.yml) 每 8 小时检查 models.dev，也可在 `main` 上通过 **Run workflow** 手动触发。快照变化时提升 patch 版本，将快照及 package 文件快进推送到 `main`，并显式为该提交触发 `publish.yml`，复用同一套 CI 和 npm 发布门槛。未完成的价格发布恢复原提交；未上架的手动版本会使价格更新延期。仓库必须允许 GitHub Actions 推送 `main`；npm 必须信任 `publish.yml` 并允许执行 `npm publish`。
 
 验证失败不会升版本。已打标签但未完成的自动价格发布会优先重试同一版本，再检查新价格；registry 故障不会被当作版本不存在。发布时跳过 npm 已有版本、防止 `latest` 倒退，并在发布后最多轮询 10 分钟核验 registry 可见性，输出进度。校验超时不代表 `npm publish` 失败：先检查 registry，再重试原标签，不另升版本；已发布版本不会重复发布。特殊的 LAB 与 Provider 关联、精确别名、人工价格例外仍需审核，普通新模型无需更新白名单。配置、校验时限和重试方法见[发布说明](docs/releasing.md)。
 

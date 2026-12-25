@@ -54,7 +54,7 @@ npm run test:smoke
 - 无法定价显示不可用，部分可定价标注 `partial`，明确免费显示 `$0.00`。估算不含网关加价、区域价、工具费和税费，不代表账单。
 - 用 models.dev LAB 目录验证 `canonical_model_id` 及精确身份；不按相似名称猜测。Free SKU 本身与付费 SKU 分开，参考估价只用已核实的精确关联；不同计费模式不混用标准价。精确别名与不同名的 LAB／Provider 关联放 `src/core/pricing/aliases.ts`。
 - 仅在快照生成时选价：原厂非零价 > OpenRouter > Vercel > Bedrock > LLM Gateway > 其他最低非零价 > 有效零价，再整条应用 `src/core/pricing/overrides.ts` 的已核实例外。每个标准模型或计费 SKU 只留一个来源，转售报价不是被转售模型的官方价。插件和构建不联网。
-- 每 4 小时的价格工作流在快照变化并检查差异后自动提交、升 patch，显式触发原提交的完整 CI，再复用统一的 npm OIDC 发布链路；无变化不发布，结果以发布工作流和 registry 为准。本地可运行 `npm run prices:update` 并审阅差异。测试用固定夹具验证算法，不锁死 models.dev 动态费率。
+- 每 8 小时的价格工作流在快照变化并检查差异后自动提交、升 patch，显式触发原提交的完整 CI，再复用统一的 npm OIDC 发布链路；无变化不发布，结果以发布工作流和 registry 为准。本地可运行 `npm run prices:update` 并审阅差异。测试用固定夹具验证算法，不锁死 models.dev 动态费率。
 - 当前手动版本尚未在 npm 可见时，价格任务须延期、写入摘要并跳过本轮更新，不能接管手动发布。自动价格版本只恢复原始价格专用提交，异常标签和 registry 故障须失败。
 
 ### Run Time
