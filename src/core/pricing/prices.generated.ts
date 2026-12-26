@@ -2,7 +2,7 @@
 import type { PriceSnapshot } from "./price-identity.js";
 
 export const GENERATED_PRICE_SNAPSHOT: PriceSnapshot = {
-  verified: "2026-12-25",
+  verified: "2026-12-26",
   source: "https://models.dev/catalog.json",
   entries: [
     {"lab":"abacusai","id":"smaug-flash","sourceProvider":"abacus","reference":true,"prices":[{"input":0.1,"output":0.4,"cache":{"read":0.005}}]},
@@ -297,8 +297,8 @@ export const GENERATED_PRICE_SNAPSHOT: PriceSnapshot = {
     {"lab":"google","id":"gemma-4-12b-it","sourceProvider":"kitani","reference":true,"prices":[{"input":0.045,"output":0.23,"cache":{"read":0.0225}}]},
     {"lab":"google","id":"gemma-4-26b-a4b-it","sourceProvider":"google-vertex","prices":[{"input":0.15,"output":0.6,"cache":{"read":0.015}}]},
     {"lab":"google","id":"gemma-4-26b-a4b-it:free","sourceProvider":"openrouter","reference":true,"prices":[{"input":0,"output":0}],"scoped":true},
-    {"lab":"google","id":"gemma-4-26b-a4b-it:thinking","sourceProvider":"nano-gpt","reference":true,"prices":[{"input":0.075,"output":0.225,"cache":{"read":0.0375}}],"scoped":true},
-    {"lab":"google","id":"gemma-4-31b-it","sourceProvider":"openrouter","reference":true,"prices":[{"input":0.069,"output":0.115,"cache":{"read":0.034}}]},
+    {"lab":"google","id":"gemma-4-26b-a4b-it:thinking","sourceProvider":"nano-gpt","reference":true,"prices":[{"input":0.05625,"output":0.16875,"cache":{"read":0.028125}}],"scoped":true},
+    {"lab":"google","id":"gemma-4-31b-it","sourceProvider":"openrouter","reference":true,"prices":[{"input":0.089,"output":0.148,"cache":{"read":0.044}}]},
     {"lab":"google","id":"gemma-4-31b-it:free","sourceProvider":"openrouter","reference":true,"prices":[{"input":0,"output":0}],"scoped":true},
     {"lab":"google","id":"gemma-4-31b-it:thinking","sourceProvider":"nano-gpt","reference":true,"prices":[{"input":0.1,"output":0.34,"cache":{"read":0.1}}],"scoped":true},
     {"lab":"google","id":"gemma-4-e2b-it","sourceProvider":"amazon-bedrock","reference":true,"prices":[{"input":0.04,"output":0.08}]},
@@ -696,6 +696,7 @@ export const GENERATED_PRICE_SNAPSHOT: PriceSnapshot = {
     {"lab":"tencent","id":"hy4-flash:priority","sourceProvider":"fireworks-ai","reference":true,"prices":[{"input":0.0875,"output":0.35125,"cache":{"read":0.00375}}],"scoped":true},
     {"lab":"tencent","id":"hy4-preview","sourceProvider":"vercel","reference":true,"prices":[{"input":0.834,"output":2.501,"cache":{"read":0.042}}]},
     {"lab":"tencent","id":"hy4.1-flash","sourceProvider":"tencent-tokenhub","prices":[{"input":0.07,"output":0.281,"cache":{"read":0.003}}]},
+    {"lab":"tencent","id":"hy4.1-flash:priority","sourceProvider":"fireworks-ai","reference":true,"prices":[{"input":0.0875,"output":0.35125,"cache":{"read":0.00375}}],"scoped":true},
     {"lab":"thedrummer","id":"cydonia-24b-v4.1","sourceProvider":"openrouter","reference":true,"prices":[{"input":0.3,"output":0.5,"cache":{"read":0.15}}]},
     {"lab":"thedrummer","id":"skyfall-36b-v2","sourceProvider":"openrouter","reference":true,"prices":[{"input":0.55,"output":0.8,"cache":{"read":0.25}}]},
     {"lab":"thedrummer","id":"unslopnemo-12b","sourceProvider":"openrouter","reference":true,"prices":[{"input":0.4,"output":0.4}]},
@@ -1172,7 +1173,7 @@ export const GENERATED_PRICE_SNAPSHOT: PriceSnapshot = {
     "moonshotai/kimi-k3.1-pro:flex": ["neuralwatt/kimi-k3.1-pro-flex","neuralwatt/nw-large-flex"],
     "moonshotai/kimi-k3.1-pro:priority": ["abliteratedllm/kimi-k3.1-pro-priority","abliteratedllm/kimi-k3.1-pro@mode:priority","fireworks-ai/accounts/fireworks/models/kimi-k3p1-pro-priority","fireworks-ai/accounts/fireworks/models/kimi-k3p1-pro@mode:priority","fireworks-ai/accounts/fireworks/routers/kimi-k3p1-pro-us-priority","fireworks-ai/accounts/fireworks/routers/kimi-k3p1-pro-us@mode:priority","fireworks-ai/accounts/fireworks/routers/kimi-latest-priority","fireworks-ai/accounts/fireworks/routers/kimi-latest@mode:priority"],
     "moonshotai/kimi-k3.1-pro:ultrafast": ["fireworks-ai/accounts/fireworks/routers/kimi-k3p1-pro-ultrafast"],
-    "moonshotai/kimi-k3.2-flash": ["kimi-code-plan-cn/k3.2-flash","kimi-code-plan-global/k3.2-flash"],
+    "moonshotai/kimi-k3.2-flash": ["kimi-code-plan-cn/k3.2-flash","kimi-code-plan-global/k3.2-flash","venice/kimi-k3-2-flash"],
     "moonshotai/kimi-k3:fast": ["abliteratedllm/kimi-k3-fast","databricks/databricks-kimi-k3-fast","databricks/databricks-kimi-k3@mode:fast","fireworks-ai/accounts/fireworks/routers/kimi-k3-fast","kilo/moonshotai/kimi-k3-fast","llmgateway-providers/fireworks/kimi-k3-fast","llmgateway-providers/morph/kimi-k3-fast","llmgateway/kimi-k3-fast","morph/morph-kimik3-fast","tokenharbor/kimi-k3-fast","trustedrouter/moonshotai/kimi-k3-fast","vercel/moonshotai/kimi-k3-fast"],
     "moonshotai/kimi-k3:priority": ["abliteratedllm/kimi-k3-priority","abliteratedllm/kimi-k3@mode:priority","fireworks-ai/accounts/fireworks/models/kimi-k3-priority","fireworks-ai/accounts/fireworks/models/kimi-k3@mode:priority","fireworks-ai/accounts/fireworks/routers/kimi-k3-us-priority","fireworks-ai/accounts/fireworks/routers/kimi-k3-us@mode:priority"],
     "nvidia/llama-3.1-nemotron-70b-instruct": ["nano-gpt/nvidia/llama-3.1-nemotron-70b-instruct-hf"],
@@ -1331,6 +1332,7 @@ export const GENERATED_PRICE_SNAPSHOT: PriceSnapshot = {
     "tencent/hy4-flash:free": ["opencode/hy4-flash-free"],
     "tencent/hy4-flash:priority": ["fireworks-ai/accounts/fireworks/models/hy4-flash-priority","fireworks-ai/accounts/fireworks/models/hy4-flash@mode:priority"],
     "tencent/hy4.1-flash": ["fireworks-ai/accounts/fireworks/models/hy4p1-flash","kenari/hy4-1-flash","tencent-token-plan-intl/hy4-flash","tencent-token-plan/hy4-flash","tencent-tokenhub/hy4-flash"],
+    "tencent/hy4.1-flash:priority": ["fireworks-ai/accounts/fireworks/models/hy4p1-flash-priority","fireworks-ai/accounts/fireworks/models/hy4p1-flash@mode:priority"],
     "thinkingmachines/inkling": ["modal/thinkingmachines/inkling-nvfp4"],
     "thinkingmachines/inkling-2-mini": ["chutes/thinkingmachines/inkling-2-mini-tee","fireworks-ai/accounts/fireworks/models/inkling-2-mini","fireworks-ai/accounts/fireworks/routers/inkling-2-mini-spot","kilo/thinkingmachines/inkling-2-mini:tee","llmgateway-providers/deepinfra/inkling-2-mini","llmgateway-providers/inference.net/inkling-2-mini","llmgateway-providers/prime-intellect/inkling-2-mini","nvidia/thinkingmachines/inkling-2-mini","openrouter/thinkingmachines/inkling-2-mini:tee","synthetic/hf:thinkingmachines/inkling-2-mini","thinkingmachines/thinkingmachines/inkling-2-mini:peft:262144","thinkingmachines/thinkingmachines/inkling-2-mini:peft:262144:serving"],
     "thinkingmachines/inkling-2-mini-base": ["thinkingmachines/thinkingmachines/inkling-2-mini-base:peft:262144"],
