@@ -3,8 +3,8 @@ import type { Snapshot, UsageSource } from "./source.js";
 import { preparePerformance } from "../core/performance.js";
 import type { PerformanceSummary, PreparedPerformance } from "../core/performance.js";
 import { PerformanceMonitor } from "./performance-monitor.js";
-import { prepareRuntime, projectRuntime } from "../core/runtime.js";
-import type { PreparedRuntime, RuntimeSummary } from "../core/runtime.js";
+import { prepareSubtreeRuntime, projectRuntime } from "../core/runtime.js";
+import type { RuntimeSummary, RuntimeTurn } from "../core/runtime.js";
 import { RuntimeMonitor } from "./runtime-monitor.js";
 import type { ContextSources } from "./context/context-sources.js";
 import { contextUsage, requestDetails, summarize, summarizeModels } from "../core/usage.js";
@@ -37,6 +37,19 @@ const globalEvents = new Set([
 ]);
 const runtimeEvents = new Set(["session.step.started", "session.inbox.delivered", "session.retry.scheduled", "session.compaction.started"]);
 
+function subtreeRuntime(snapshot: Snapshot) {
+  const included = new Set([snapshot.viewedID]);
+  // loadSnapshot inserts parents before children, including when viewing a nested agent.
+  const branches = [];
+  for (const session of snapshot.sessions.values()) {
+    if (session.id !== snapshot.viewedID && (!session.parentID || !included.has(session.parentID))) continue;
+    included.add(session.id);
+    branches.push({ id: session.id, fork: !!session.fork, time: session.time,
+      messages: [...snapshot.messages.get(session.id)!.values()] });
+  }
+  return prepareSubtreeRuntime(branches);
+}
+
 /** Owns snapshot refreshes and throttled in-memory performance updates for one mounted view. */
 export class UsageController {
   private state: UsageState = { status: "loading" };
@@ -61,7 +74,8 @@ export class UsageController {
   private readonly ownsRuntime: boolean;
   private readonly unsubscribeRuntime: () => void;
   private stopRuntimeTick: (() => void) | undefined;
-  private preparedRuntime: PreparedRuntime | undefined;
+  private preparedRuntime: ReturnType<typeof subtreeRuntime> | undefined;
+  private projectedTurn: RuntimeTurn | undefined;
   private running = false;
   private runtimeFresh = false;
 
@@ -84,7 +98,7 @@ export class UsageController {
     this.ownsRuntime = runtime === undefined;
     this.runtime = runtime ?? new RuntimeMonitor(subscribe);
     this.unsubscribeRuntime = this.runtime.listen(sessionID => {
-      if (!sessionID || sessionID === this.sessionID) this.refreshRuntime();
+      if (!sessionID || this.sessions.has(sessionID)) this.refreshRuntime();
     });
     this.unsubscribe = subscribe(event => {
       const data = (event.data && typeof event.data === "object" ? event.data : {}) as { sessionID?: string; parentID?: string };
@@ -95,7 +109,8 @@ export class UsageController {
         }
         return this.refresh();
       }
-      if (!sessionEvents.has(event.type) && !(this.running && data.sessionID === this.sessionID && runtimeEvents.has(event.type))) return;
+      if (!sessionEvents.has(event.type)
+        && !(runtimeEvents.has(event.type) && (data.sessionID === this.sessionID ? this.running : !!this.source.active))) return;
       if (event.type === "session.created") {
         if (data.sessionID && data.parentID && (this.sessions.has(data.parentID) || data.parentID === this.sessionID)) {
           this.sessions.add(data.sessionID); // Stream updates can precede discovery.
@@ -126,6 +141,7 @@ export class UsageController {
     this.snapshot = undefined;
     this.prepared = undefined;
     this.preparedRuntime = undefined;
+    this.projectedTurn = undefined;
     this.running = this.runtimeFresh = false;
     this.sessions.clear();
     this.changed.clear();
@@ -182,9 +198,15 @@ export class UsageController {
   private runtimeSummary(now = this.runtime.now()): RuntimeSummary | undefined {
     const prepared = this.preparedRuntime;
     if (!prepared) return undefined;
-    return this.running && this.runtimeFresh && this.sessionID && prepared.turn
-      && this.runtime.canEstimate(this.sessionID, prepared.turn.messageID)
-      ? projectRuntime(prepared, now) : prepared.summary;
+    if (!this.runtimeFresh || now === undefined) return prepared.summary;
+    const turn = prepared.turns.find(candidate => (candidate.sessionID !== this.sessionID || this.running)
+      && this.runtime.canEstimate(candidate.sessionID, candidate.messageID));
+    if (!turn) return prepared.summary;
+    // When the earliest agent stops, its completed interval isn't in this
+    // snapshot yet. Freeze until the refresh includes it before switching starts.
+    if (this.projectedTurn && this.projectedTurn.started < turn.started) return prepared.summary;
+    this.projectedTurn = turn;
+    return projectRuntime({ summary: prepared.summary, turn }, now);
   }
 
   private refreshRuntime(now = this.runtime.now()) {
@@ -223,6 +245,16 @@ export class UsageController {
       const snapshot = await loadSnapshot(this.source, this.sessionID, signal,
         full ? undefined : this.snapshot, full ? undefined : changed);
       if (this.disposed || generation !== this.generation) return;
+      const prepared = subtreeRuntime(snapshot);
+      // Only open descendants need a status check. Never query on timer ticks.
+      if (prepared.turns.some(turn => turn.sessionID !== snapshot.viewedID)) {
+        const active = await this.source.active?.(AbortSignal.any([signal, AbortSignal.timeout(5_000)]))
+          .catch(() => undefined);
+        if (this.disposed || generation !== this.generation) return;
+        // Activity is optional. Keep historical metrics available if it fails.
+        if (!active && this.source.active) this.retry = setTimeout(() => this.schedule(false), this.retryDelay);
+        prepared.turns = prepared.turns.filter(turn => turn.sessionID === snapshot.viewedID || active?.has(turn.sessionID));
+      }
       this.snapshot = snapshot;
       const messages = [...uniqueMessages(snapshot)];
       this.sessions = new Set(snapshot.sessions.keys());
@@ -234,11 +266,13 @@ export class UsageController {
       const session = snapshot.sessions.get(snapshot.viewedID)!;
       const revertMessageID = session.revert?.messageID;
       const previousRuntime = this.preparedRuntime;
-      this.preparedRuntime = prepareRuntime(history, !!session.fork, session.time);
+      const previousTurn = this.projectedTurn;
+      this.projectedTurn = undefined;
+      this.preparedRuntime = prepared;
       this.runtimeFresh = true;
       let runtime = this.runtimeSummary()!;
       const estimated = this.state.runtime?.estimatedMilliseconds;
-      const turn = this.preparedRuntime.turn, previousTurn = previousRuntime?.turn;
+      const turn = prepared.turns.find(candidate => candidate.sessionID === previousTurn?.sessionID);
       // A reconnect can finish reading history before its optional clock RPC.
       // Keep the last trusted projection only for the same retained open turn
       // and unchanged historical subtotal. This is not a maximum-value latch:
@@ -247,7 +281,8 @@ export class UsageController {
         && turn && previousTurn && turn.started === previousTurn.started
         && runtime.milliseconds !== undefined && previousRuntime?.summary.milliseconds !== undefined
         && runtime.milliseconds - turn.milliseconds === previousRuntime.summary.milliseconds - previousTurn.milliseconds
-        && runtime.milliseconds <= estimated && snapshot.messages.get(snapshot.viewedID)?.has(previousTurn.messageID)) {
+        && runtime.milliseconds <= estimated && snapshot.messages.get(turn.sessionID)?.has(previousTurn.messageID)) {
+        this.projectedTurn = turn;
         runtime = { ...runtime, estimatedMilliseconds: estimated };
       }
       this.update({

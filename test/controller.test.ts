@@ -615,7 +615,7 @@ const turn = (id: string, created: number, completed: number, tokens = 10): Usag
   { id: `${id}-idle`, type: "idle", time: { created: completed + 100 } },
 ];
 
-test("native runtime stays local to the viewed session while tokens stay tree-wide and sidebar/dialog agree", async t => {
+test("runtime merges the viewed subtree while tokens stay tree-wide and sidebar/dialog agree", async t => {
   const source = new FakeSource(), events = new Events();
   source.history.set("root", turn("root", 1_000, 11_000));
   source.sessions.set("child", session("child", "root"));
@@ -639,7 +639,7 @@ test("native runtime stays local to the viewed session while tokens stay tree-wi
   source.history.set("child", [...turn("child", 2_000, 5_000, 30), ...turn("child-next", 20_000, 25_000, 20)]);
   events.emit("session.execution.succeeded", "child");
   await until(() => state.summary?.total === 60 && dialogState.summary?.total === 60);
-  assert.equal(state.runtime?.milliseconds, 10_000, "a child's later response doesn't add to the parent's time");
+  assert.equal(state.runtime?.milliseconds, 15_000, "only the child's non-overlapping time is added");
   assert.deepEqual(dialogState.runtime, state.runtime);
 });
 

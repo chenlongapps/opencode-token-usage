@@ -2,7 +2,7 @@ import type { UsageMessage } from "./types.js";
 
 export interface RuntimeSummary {
   status: "loading" | "ready" | "stale" | "unavailable";
-  /** Sum of one native response duration per turn in the viewed session's retained history. */
+  /** Completed duration, with overlapping subtree intervals counted once. */
   milliseconds?: number | undefined;
   /** Display-only projection; never becomes part of the native historical subtotal. */
   estimatedMilliseconds?: number | undefined;
@@ -43,7 +43,8 @@ export function summarizeRuntime(messages: readonly UsageMessage[], fork = false
 }
 
 /** Scan history once per snapshot, keeping the current turn's overlapping subtotal separate. */
-export function prepareRuntime(messages: readonly UsageMessage[], fork = false, time?: RuntimeTime): PreparedRuntime {
+export function prepareRuntime(messages: readonly UsageMessage[], fork = false, time?: RuntimeTime,
+  intervals?: { start: number; end: number }[]): PreparedRuntime {
   // A new session has not recorded an idle yet. Merely missing a message marker
   // must not turn synthetic deliveries/steers into new turns during that run.
   // Unknown metadata retains the native legacy fallback, as does a past idle.
@@ -77,6 +78,7 @@ export function prepareRuntime(messages: readonly UsageMessage[], fork = false, 
     const created = selected.created;
     if (!timestamp(created) || !timestamp(completed)) { unavailable = true; return; }
     turnMilliseconds = Math.max(0, completed - created);
+    if (turnMilliseconds) intervals?.push({ start: created, end: completed });
     milliseconds += turnMilliseconds;
   };
   for (const message of history) {
@@ -112,6 +114,48 @@ export function prepareRuntime(messages: readonly UsageMessage[], fork = false, 
       || (!lastAssistant.finish && lastAssistant.time?.completed === undefined))));
   if (!lastAssistant || !continuing || !timestamp(started) || !timestamp(lastAssistant.time?.created)) return { summary };
   return { summary, turn: { messageID: lastAssistant.id, started, milliseconds: turnMilliseconds } };
+}
+
+export interface RuntimeBranch {
+  id: string;
+  messages: readonly UsageMessage[];
+  fork: boolean;
+  time?: RuntimeTime | undefined;
+}
+
+export type RuntimeTurn = NonNullable<PreparedRuntime["turn"]> & { sessionID: string };
+
+/** All live spans end at the same clock tick. Only the earliest active start matters.
+ * Precompute how much completed time each candidate already covers, once per snapshot. */
+export function prepareSubtreeRuntime(branches: Iterable<RuntimeBranch>) {
+  const intervals: { start: number; end: number }[] = [];
+  const turns: RuntimeTurn[] = [];
+  for (const branch of branches) {
+    const { summary, turn } = prepareRuntime(branch.messages, branch.fork, branch.time, intervals);
+    if (summary.status !== "ready") return { summary, turns: [] };
+    if (turn) turns.push({ ...turn, sessionID: branch.id });
+  }
+  intervals.sort((a, b) => a.start - b.start);
+  const merged: typeof intervals = [];
+  for (const span of intervals) {
+    const last = merged.at(-1);
+    if (last && span.start <= last.end) last.end = Math.max(last.end, span.end);
+    else merged.push(span);
+  }
+  turns.sort((a, b) => a.started - b.started);
+  let covered = 0, index = merged.length;
+  for (let i = turns.length - 1; i >= 0; i--) {
+    const turn = turns[i]!;
+    while (index && merged[index - 1]!.start >= turn.started) {
+      const span = merged[--index]!;
+      covered += span.end - span.start;
+    }
+    const crossing = merged[index - 1];
+    turn.milliseconds = covered + (crossing ? Math.max(0, crossing.end - turn.started) : 0);
+  }
+  const milliseconds = merged.reduce((sum, span) => sum + span.end - span.start, 0);
+  const summary: RuntimeSummary = { status: "ready", milliseconds };
+  return { summary, turns };
 }
 
 /** Replace, rather than add to, an already-counted footer in the same steered turn. */

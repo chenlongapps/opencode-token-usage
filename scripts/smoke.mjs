@@ -259,7 +259,7 @@ let nativePerformance;
 // Independent oracle: the host's native footer backward scan, once per final turn.
 // Before a new session's first idle, its metadata identifies one continuous turn.
 // This uses only projected messages, never experimental session execution logs.
-const ownRuntime = async sessionID => {
+const ownRuntime = async (sessionID, endpoints) => {
   const session = await client.session.get({ sessionID });
   let messages = [], cursor;
   do {
@@ -290,11 +290,24 @@ const ownRuntime = async sessionID => {
       input = message;
       if (legacy) break;
     }
-    milliseconds += Math.max(0, response.time.completed - (input?.time.created ?? response.time.created));
+    const start = input?.time.created ?? response.time.created;
+    milliseconds += Math.max(0, response.time.completed - start);
+    if (response.time.completed > start) endpoints?.push([start, 1], [response.time.completed, -1]);
   }
   assert.deepEqual(summarizeRuntime(retained, !!session.fork, session.time), { status: "ready", milliseconds });
   runtimeResults[sessionID] = milliseconds;
   return milliseconds;
+};
+const combinedRuntime = async (...ids) => {
+  const endpoints = [];
+  for (const id of ids) await ownRuntime(id, endpoints);
+  let total = 0, depth = 0, last = 0;
+  for (const [time, delta] of endpoints.sort(([a], [b]) => a - b)) {
+    if (depth) total += time - last;
+    depth += delta;
+    last = time;
+  }
+  return total;
 };
 const runtimeRow = (screen, milliseconds) => screen.split("\n").some(line => line.includes("Run Time") && line.includes(formatDuration(milliseconds)) && !line.includes("~"));
 const tpsRow = (screen, value) => value !== undefined && screen.split("\n")
@@ -874,7 +887,7 @@ const run = async () => {
   const treeCache = new RegExp(`Cache Read\\s+${(treeCalls * 1000).toLocaleString("en-US")}\\b`);
   const treeTotal = new RegExp(`Total\\s+${expectedTree.total.toLocaleString("en-US")}\\b`);
   const treeCostLabel = `$${expectedTree.cost.toFixed(3)}`;
-  const rootRunTime = await ownRuntime(root.id), childRunTime = await ownRuntime(child.id);
+  const rootRunTime = await combinedRuntime(root.id, child.id), childRunTime = await ownRuntime(child.id);
   assert.ok(rootRunTime > firstRunTime && childRunTime > 0);
   await wait(() => runtimeRow(tui.screen(), rootRunTime), "root runtime excludes separately adding child runtime");
   await wait(() => treeInput.test(tui.screen()) && treeCache.test(tui.screen()), "child usage in root sidebar");
@@ -921,7 +934,7 @@ const run = async () => {
   const narrowChild = openTui(child.id, { cols: 48, rows: 28 });
   await wait(() => narrowChild.screen().includes(`Time ${formatDuration(childRunTime, true)}`), "narrow child summary retains runtime");
   await narrowChild.save("07-child-narrow-runtime");
-  console.log("PASS: native turn runtime excludes idle gaps and child aggregation, restores from messages and fits narrow child views");
+  console.log("PASS: runtime merges parent and child turns, excludes idle gaps and fits narrow child views");
   await client.session.switchModel({ sessionID: root.id, model: { providerID: "usage-test", id: "large" } });
   await wait(async () => (await loadSnapshot(source, root.id, new AbortController().signal)).model.label === "usage-test/large", "active model switch");
   await wait(() => /Context\s+1,270 \/ 32,000 \(4\.0%\)/.test(tui.screen()), "context window follows model switch");
@@ -1021,7 +1034,7 @@ const run = async () => {
   await settleChild(longTtftTarget.id, runningChild.id);
   // A completed background child can legitimately trigger a new parent turn.
   // Measure the idle baseline after that notification, before holding the child.
-  const idleParentRuntime = await ownRuntime(longTtftTarget.id);
+  const idleParentRuntime = await combinedRuntime(longTtftTarget.id, runningChild.id);
   await wait(() => runtimeRow(longTtftTui.screen(), idleParentRuntime), "parent settles after child's initial completion");
   const beforeChildRunning = await ownRuntime(runningChild.id);
   assert.ok(beforeChildRunning > 0);
@@ -1031,9 +1044,7 @@ const run = async () => {
   const runningNarrowChild = openTui(runningChild.id, { cols: 48, rows: 28 });
   await checkLiveRuntime(runningChildTui, "Time", beforeChildRunning, "10-running-child-summary");
   await checkLiveRuntime(runningNarrowChild, "Time", beforeChildRunning, "10-running-child-narrow");
-  assert.ok(runtimeRow(longTtftTui.screen(), idleParentRuntime), "active children do not add parent runtime");
-  assert.doesNotMatch(longTtftTui.screen().split("\n").find(line => line.includes("Run Time")) ?? "", /~|Running\./,
-    "an idle parent does not inherit a child's runtime estimate");
+  await checkLiveRuntime(longTtftTui, "Run Time", idleParentRuntime, "10-parent-waiting");
   runningChildTui.click("Token Usage ·");
   await wait(() => /Run Time\s+/.test(runningChildTui.screen()), "running child usage dialog");
   await checkLiveRuntime(runningChildTui, "Run Time", beforeChildRunning, "10-running-child-dialog");
@@ -1049,7 +1060,10 @@ const run = async () => {
       && !line.includes("Running.")),
     "completed child restores native runtime without estimate or running labels");
   }
-  console.log("PASS: elapsed runtime advances with ~ and no running labels in sidebar, both /token-usage modes and child summary/dialog/narrow view, then settles to native timing without advancing idle parents");
+  await settleChild(longTtftTarget.id, runningChild.id);
+  const settledParent = await combinedRuntime(longTtftTarget.id, runningChild.id);
+  await wait(() => runtimeRow(longTtftTui.screen(), settledParent), "waiting parent settles to merged duration");
+  console.log("PASS: runtime advances during background child execution and settles to merged timing");
   const reasoningTarget = await client.session.create({ location: { directory: project }, title: "Reasoning Smoke", permissions: [{ action: "*", resource: "*", effect: "allow" }] });
   const reasoningTui = openTui(reasoningTarget.id);
   await wait(() => /Token Usage/.test(reasoningTui.screen()), "reasoning sidebar");

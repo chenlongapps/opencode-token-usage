@@ -18,7 +18,7 @@ The **Token Usage** panel shows tokens per second (**TPS**) and average time to 
 
 ## How to track subagent token usage?
 
-**opencode-token-usage** automatically includes descendant subagents in the viewed session's token and estimated-cost totals, even if those subagents have never been opened. Open a subagent view and click the summary above the composer to inspect that subagent's own subtree in the full panel. Inherited fork history is not counted again as new usage. Context usage and Run Time remain specific to the viewed session rather than adding child-session values. See the [README's detailed usage guide](../README.md#detailed-usage).
+**opencode-token-usage** automatically includes descendant subagents in token and estimated-cost totals, even if those subagents have never been opened. Open a subagent view and click the summary above the composer to inspect the full panel. Inherited fork history is not counted again as new usage. Context usage covers the viewed session alone. Run Time covers that session and its descendants. See the [README's detailed usage guide](../README.md#detailed-usage).
 
 ## Can OpenCode display hidden reasoning token speed?
 
@@ -54,7 +54,7 @@ The repository's price workflow checks models.dev every 8 hours and releases upd
 
 ## Why does Run Time differ from the sum of response footer durations?
 
-**Run Time** counts only the viewed session's final completed response duration for each turn, not overlapping durations from every assistant step or additional child-session durations. It adds unrounded milliseconds before formatting, so adding rounded footer labels can produce a different result. While running, `~` marks a display-only estimate of elapsed time so far, not a prediction; reported completion timing replaces it and can slightly reduce the display. See the [README's runtime behavior](../README.md#behavior).
+**Run Time** merges turn intervals across the viewed session and its descendants. It keeps counting while the parent waits for background agents and counts parallel work once. It adds unrounded milliseconds before formatting, so adding rounded footer labels can produce a different result. While running, `~` marks a display-only estimate of elapsed time so far, not a prediction; reported completion timing replaces it and can slightly reduce the display. See the [README's runtime behavior](../README.md#behavior).
 
 ## Are usage and Run Time preserved after restarting OpenCode?
 

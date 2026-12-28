@@ -127,12 +127,13 @@ test("read failure freezes the projected value with stale status and recovery re
   await until(() => state.runtime?.estimatedMilliseconds === 6_000 && state.runtime.status === "ready");
 });
 
-test("all views share the live clock; a quiet running child restores elapsed time without adding it to an idle parent", async t => {
+test("all views share the live clock; an idle parent includes a quiet active child's elapsed time", async t => {
   t.mock.timers.enable({ apis: ["setInterval"] });
   const source = new FakeSource(), events = new Events();
   source.history.set("root", completed("parent", 0, 500));
   source.sessions.set("child", session("child", "root"));
   source.history.set("child", live("child-a", 1_000));
+  source.active = async () => new Set(["child"]);
   let mono = 0;
   const runtime = new RuntimeMonitor(events.subscribe, () => mono);
   runtime.handle({ type: "server.connected", created: 10_000, data: {} });
@@ -148,11 +149,72 @@ test("all views share the live clock; a quiet running child restores elapsed tim
   await until(() => dialogState.runtime?.estimatedMilliseconds === 10_000);
   t.mock.timers.tick(500);
   assert.deepEqual(dialogState.runtime, childState.runtime);
-  assert.deepEqual(parentState.runtime, { status: "ready", milliseconds: 500 });
+  assert.deepEqual(parentState.runtime, { status: "ready", milliseconds: 500, estimatedMilliseconds: 10_500 });
   child.dispose();
   mono = 1_500;
   t.mock.timers.tick(500);
   assert.equal(dialogState.runtime?.estimatedMilliseconds, 10_500, "closing one view doesn't stop the shared clock");
+  source.history.set("child", completed("child-a", 1_000, 11_500));
+  events.emit("session.execution.interrupted", "child");
+  await until(() => parentState.runtime?.milliseconds === 11_000);
+  assert.equal(parentState.runtime?.estimatedMilliseconds, undefined);
+});
+
+test("nested and parallel agents count once, ignore inactive tails, and restore from retained history", async t => {
+  t.mock.timers.enable({ apis: ["setInterval"] });
+  const source = new FakeSource(), events = new Events();
+  source.history.set("root", [...completed("p", 0, 3_000), ...completed("resume", 6_000, 8_000)]);
+  source.sessions.set("child", session("child", "root"));
+  source.sessions.set("other", session("other", "root"));
+  source.sessions.set("nested", session("nested", "child"));
+  source.history.set("child", completed("a", 2_000, 4_000));
+  source.history.set("other", live("b", 5_000));
+  source.history.set("nested", live("c", 3_500));
+  let checks = 0, mono = 0;
+  source.active = async () => { checks++; return new Set(["other"]); };
+  const runtime = new RuntimeMonitor(events.subscribe, () => mono);
+  runtime.handle({ type: "server.connected", created: 10_000, data: {} });
+  let state: UsageState = { status: "loading" };
+  const view = new UsageController(source, events.subscribe, value => { state = value; }, 2, 3000, 2, undefined, false, runtime);
+  t.after(() => { view.dispose(); runtime.dispose(); });
+  view.select("root");
+  await until(() => state.runtime?.estimatedMilliseconds === 9_000);
+  source.active = async () => { checks++; return new Set(["other", "nested"]); };
+  events.emit({ type: "session.step.started", data: { sessionID: "nested", assistantMessageID: "c" } });
+  await until(() => state.runtime?.estimatedMilliseconds === 10_000);
+  mono = 500;
+  t.mock.timers.tick(500);
+  assert.equal(state.runtime?.estimatedMilliseconds, 10_500);
+  assert.equal(checks, 2);
+  source.history.set("nested", completed("c", 3_500, 9_000));
+  source.history.set("other", completed("b", 5_000, 10_500));
+  events.emit("session.execution.succeeded", "nested");
+  assert.equal(state.runtime?.estimatedMilliseconds, 10_500, "ending the earliest agent freezes until history catches up");
+  events.emit("session.execution.succeeded", "other");
+  await until(() => state.runtime?.milliseconds === 10_500);
+  view.select("child");
+  await until(() => state.runtime?.milliseconds === 7_000);
+  view.select("root");
+  await until(() => state.runtime?.milliseconds === 10_500);
+  assert.equal(checks, 2);
+});
+
+test("a failed descendant activity check preserves measured usage and retries", async t => {
+  const source = new FakeSource(), events = new Events();
+  source.history.set("root", completed("root", 0, 500));
+  source.sessions.set("child", session("child", "root"));
+  source.history.set("child", live("child", 1_000));
+  source.active = async () => { throw new Error("offline"); };
+  const runtime = new RuntimeMonitor(events.subscribe, () => 0);
+  runtime.handle({ type: "server.connected", created: 3_000, data: {} });
+  let state: UsageState = { status: "loading" };
+  const view = new UsageController(source, events.subscribe, value => { state = value; }, 2, 20, 2, undefined, false, runtime);
+  t.after(() => { view.dispose(); runtime.dispose(); });
+  view.select("root");
+  await until(() => state.status === "ready");
+  assert.deepEqual(state.runtime, { status: "ready", milliseconds: 500 });
+  source.active = async () => new Set(["child"]);
+  await until(() => state.runtime?.estimatedMilliseconds === 2_500);
 });
 
 test("switching sessions clears projections immediately; idle/unknown timing cannot start a live clock", async t => {
